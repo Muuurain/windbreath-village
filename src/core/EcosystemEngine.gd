@@ -50,7 +50,8 @@ static func evaluate_placement_preview(board: Dictionary, tile_id: String, q: in
 			"highlight_coords": [] as Array[Vector2i],
 		}
 
-	var my_edges := HexMath.rotated_edges(tdef.get("edges", []), rot)
+	var norm_rot := ((rot % 6) + 6) % 6
+	var my_edges := HexMath.rotated_edges(tdef.get("edges", []), norm_rot)
 	var matched_rivers := 0
 	var matched_roads := 0
 	var highlights: Array[Vector2i] = []
@@ -86,11 +87,11 @@ static func evaluate_placement_preview(board: Dictionary, tile_id: String, q: in
 
 		if bool(nb_def.get("is_water", false)):
 			has_adj_water = true
-		if nb_id in ["tile_blossom", "tile_bamboo", "tile_pond", "wonder_windchime", "wonder_hotspring"]:
+		if _is_nature_beauty(nb_id):
 			has_adj_nature_beauty = true
 		if String(nb_def.get("category", "")) == "farm":
 			has_adj_farm = true
-		if nb_id in ["tile_road_cottage", "wonder_teahouse"]:
+		if _is_home_tile(nb_id):
 			has_adj_cottage = true
 		if nb_id == "wonder_windchime":
 			has_adj_windchime = true
@@ -105,12 +106,14 @@ static func evaluate_placement_preview(board: Dictionary, tile_id: String, q: in
 		tags.append("溪流灌溉 ×2")
 	if bool(tdef.get("is_water", false)) and has_adj_farm:
 		tags.append("灌溉相邻农田")
-	if tile_id in ["tile_road_cottage", "wonder_teahouse"] and has_adj_nature_beauty:
+	if _is_home_tile(tile_id) and has_adj_nature_beauty:
 		tags.append("宜居风景宅 +4")
-	if tile_id in ["tile_blossom", "tile_bamboo", "tile_pond"] and has_adj_cottage:
+	if _is_nature_beauty(tile_id) and has_adj_cottage:
 		tags.append("美化邻舍 +4")
-	if tile_id == "wonder_watermill" and (has_adj_water or has_adj_farm):
-		tags.append("水力丰收 ×2")
+	if tile_id == "wonder_watermill" and has_adj_farm:
+		tags.append("带动相邻农田 ×2")
+	elif tile_id == "wonder_watermill" and has_adj_water:
+		tags.append("水力蓄势")
 	if tile_id == "wonder_bridge" and matched_rivers > 0 and matched_roads > 0:
 		tags.append("跨溪通途 +6")
 	if tile_id == "wonder_hotspring" and has_adj_nature_beauty:
@@ -118,20 +121,111 @@ static func evaluate_placement_preview(board: Dictionary, tile_id: String, q: in
 	if has_adj_windchime:
 		tags.append("风铃和鸣 +3")
 
-	var base_h := int((tdef.get("produces", {}) as Dictionary).get("harmony", 2))
-	var bonus_h := matched_rivers * 3 + matched_roads * 2 + tags.size() * 2
+	# Single source of truth: compute exact harmony delta via the real board evaluator
+	var before := _evaluate_board_raw(board)
+	var sim_board := board.duplicate(true)
+	sim_board[HexMath.key(q, r)] = {
+		"q": q,
+		"r": r,
+		"id": tile_id,
+		"rot": norm_rot,
+		"synergies": [],
+	}
+	var after := _evaluate_board_raw(sim_board)
+	var exact_gain := int(after["harmony"]) - int(before["harmony"])
+
 	return {
 		"valid": true,
 		"matched_rivers": matched_rivers,
 		"matched_roads": matched_roads,
 		"synergy_tags": tags,
-		"harmony_gain": base_h + bonus_h,
+		"harmony_gain": exact_gain,
 		"highlight_coords": highlights,
+	}
+
+
+static func _is_nature_beauty(tid: String) -> bool:
+	return tid in [
+		"tile_blossom",
+		"tile_bamboo",
+		"tile_pond",
+		"tile_orchard",
+		"tile_lotus_stream",
+		"wonder_windchime",
+		"wonder_hotspring",
+		"wonder_pavilion",
+	]
+
+
+static func _is_home_tile(tid: String) -> bool:
+	return tid in ["tile_road_cottage", "wonder_teahouse", "wonder_pavilion"]
+
+
+static func _largest_water_component_size(board: Dictionary, edge_cache: Dictionary) -> int:
+	var visited := {}
+	var best := 0
+	for k in board.keys():
+		if visited.has(k):
+			continue
+		var tid := String(board[k].get("id", ""))
+		var tdef := GameData.get_tile(tid)
+		if not bool(tdef.get("is_water", false)):
+			continue
+		var queue: Array[String] = [String(k)]
+		visited[k] = true
+		var size := 0
+		while not queue.is_empty():
+			var cur_k := String(queue.pop_front())
+			size += 1
+			var cur_pos := HexMath.parse_key(cur_k)
+			var cur_edges: Array[String] = edge_cache[cur_k]
+			for dir_idx in range(6):
+				if cur_edges[dir_idx] != "river":
+					continue
+				var nb := cur_pos + HexMath.DIRS[dir_idx]
+				var nk := HexMath.key(nb.x, nb.y)
+				if visited.has(nk) or not board.has(nk):
+					continue
+				var nb_edges: Array[String] = edge_cache[nk]
+				var opp := (dir_idx + 3) % 6
+				if nb_edges[opp] == "river":
+					visited[nk] = true
+					queue.append(nk)
+		best = maxi(best, size)
+	return best
+
+
+static func suggest_best_slot(board: Dictionary, tile_id: String, rot: int) -> Dictionary:
+	var slots := get_open_slots(board)
+	if slots.is_empty() or tile_id.is_empty():
+		return {}
+	var best_gain := -99999
+	var best_coord := slots[0]
+	var best_preview := {}
+	for s in slots:
+		var pv := evaluate_placement_preview(board, tile_id, s.x, s.y, rot)
+		if not bool(pv["valid"]):
+			continue
+		var gain := int(pv["harmony_gain"])
+		if gain > best_gain:
+			best_gain = gain
+			best_coord = s
+			best_preview = pv
+	if best_preview.is_empty():
+		return {}
+	return {
+		"coord": best_coord,
+		"harmony_gain": best_gain,
+		"preview": best_preview,
 	}
 
 
 static func recalculate(state: Variant) -> Dictionary:
 	var board: Dictionary = state.board
+	return _evaluate_board_raw(board)
+
+
+static func _evaluate_board_raw(board: Dictionary) -> Dictionary:
 	var total_harmony := 0
 	var irrigated_farms := 0
 	var scenic_homes := 0
@@ -143,6 +237,7 @@ static func recalculate(state: Variant) -> Dictionary:
 	var water_edges: Array = []
 	var wonder_counts: Dictionary = {}
 	var per_cycle := {"grain": 0, "tea": 0, "bamboo": 0}
+	var has_pond_or_bridge := false
 
 	var edge_cache: Dictionary = {}
 	for k in board.keys():
@@ -180,6 +275,8 @@ static func recalculate(state: Variant) -> Dictionary:
 			wonder_counts[tid] = int(wonder_counts.get(tid, 0)) + 1
 		if tid == "tile_tea":
 			tea_count += 1
+		if tid in ["tile_pond", "wonder_bridge", "tile_lotus_stream"]:
+			has_pond_or_bridge = true
 
 		var has_adj_water := false
 		var has_adj_beauty := false
@@ -187,6 +284,7 @@ static func recalculate(state: Variant) -> Dictionary:
 		var has_adj_windchime := false
 		var has_adj_road_farm_link := false
 		var adj_road_matches := 0
+		var adj_river_matches := 0
 
 		var my_edges: Array[String] = edge_cache[k]
 		for dir_idx in range(6):
@@ -202,18 +300,20 @@ static func recalculate(state: Variant) -> Dictionary:
 
 			if bool(nb_def.get("is_water", false)):
 				has_adj_water = true
-			if nb_id in ["tile_blossom", "tile_bamboo", "tile_pond", "wonder_windchime", "wonder_hotspring"]:
+			if _is_nature_beauty(nb_id):
 				has_adj_beauty = true
 			if nb_id == "wonder_watermill":
 				has_adj_mill = true
 			if nb_id == "wonder_windchime":
 				has_adj_windchime = true
+			if my_edges[dir_idx] == "river" and nb_edges[opp] == "river":
+				adj_river_matches += 1
 			if my_edges[dir_idx] == "road" and nb_edges[opp] == "road":
 				adj_road_matches += 1
-				if String(nb_def.get("category", "")) == "farm" or tid == "tile_road_cottage":
+				if String(nb_def.get("category", "")) == "farm" or _is_home_tile(tid):
 					has_adj_road_farm_link = true
 
-		if (tid == "tile_road_cottage" or tid == "wonder_teahouse") and has_adj_road_farm_link:
+		if _is_home_tile(tid) and has_adj_road_farm_link:
 			farm_cottage_connected = true
 
 		var tile_syns: Array[String] = []
@@ -230,10 +330,16 @@ static func recalculate(state: Variant) -> Dictionary:
 			mult = maxi(mult, 2)
 			h_val += 3
 			tile_syns.append("hydro")
-		if (tid == "tile_road_cottage" or tid == "wonder_teahouse") and has_adj_beauty:
+		if _is_home_tile(tid) and has_adj_beauty:
 			scenic_homes += 1
 			h_val += 4
 			tile_syns.append("scenic")
+		if tid == "wonder_bridge" and adj_river_matches > 0 and adj_road_matches > 0:
+			h_val += 6
+			tile_syns.append("bridge_link")
+		if tid == "wonder_hotspring" and has_adj_beauty:
+			h_val += 6
+			tile_syns.append("hotspring_calm")
 		if has_adj_windchime:
 			h_val += 3
 			tile_syns.append("windchime")
@@ -249,12 +355,8 @@ static func recalculate(state: Variant) -> Dictionary:
 
 	total_harmony += road_links * 2 + water_links * 3
 
-	# 3. Determine unlocked residents
-	var water_tile_count := 0
-	for k in board.keys():
-		var tdef := GameData.get_tile(String(board[k].get("id", "")))
-		if bool(tdef.get("is_water", false)):
-			water_tile_count += 1
+	# 3. Determine unlocked residents (strictly aligned with GameData unlock text)
+	var largest_water := _largest_water_component_size(board, edge_cache)
 
 	var unlocked: Array[String] = []
 	if road_links >= 1 and (farm_cottage_connected or irrigated_farms >= 1):
@@ -263,7 +365,7 @@ static func recalculate(state: Variant) -> Dictionary:
 		unlocked.append("res_villager_tea")
 	if scenic_homes >= 2:
 		unlocked.append("res_cat_orange")
-	if water_links >= 2 or water_tile_count >= 3 or int(wonder_counts.get("wonder_bridge", 0)) >= 1:
+	if largest_water >= 3 or has_pond_or_bridge:
 		unlocked.append("res_egret")
 	if board.size() >= 12 and (int(wonder_counts.get("wonder_bridge", 0)) >= 1 or int(wonder_counts.get("wonder_windchime", 0)) >= 1):
 		unlocked.append("res_traveler")
@@ -276,6 +378,7 @@ static func recalculate(state: Variant) -> Dictionary:
 		"scenic_homes": scenic_homes,
 		"road_links": road_links,
 		"water_links": water_links,
+		"largest_water_component": largest_water,
 		"harmony": total_harmony,
 		"wonder_counts": wonder_counts,
 		"residents": unlocked.size(),

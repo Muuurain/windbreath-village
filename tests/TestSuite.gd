@@ -112,6 +112,52 @@ func _test_ecosystem_synergies_and_wonders() -> void:
 	_assert(bool(craft["ok"]), "Crafting Watermill wonder succeeds when resources suffice")
 	_assert(int((st.metrics["wonder_counts"] as Dictionary).get("wonder_watermill", 0)) == 1, "Watermill wonder counted in village metrics")
 
+	# Verify preview harmony_gain strictly equals real board delta across all tiles & wonders
+	var base_st := VillageState.new()
+	base_st.start_chapter("ch_01")
+	var base_h := base_st.harmony
+	for td in GameData.tiles + GameData.wonders:
+		var tid := String(td["id"])
+		var pv := EcosystemEngine.evaluate_placement_preview(base_st.board, tid, -1, 0, 2)
+		var sim := VillageState.new()
+		sim.from_dict(base_st.to_dict(false))
+		sim.board[HexMath.key(-1, 0)] = {"q": -1, "r": 0, "id": tid, "rot": 2, "synergies": []}
+		sim.recalculate(false)
+		var actual_delta := sim.harmony - base_h
+		_assert(int(pv["harmony_gain"]) == actual_delta, "Preview gain equals actual delta for %s (%d vs %d)" % [tid, int(pv["harmony_gain"]), actual_delta])
+
+	# Verify Egret unlock requires real BFS connected water component >= 3 or pond/bridge
+	var eg_st := VillageState.new()
+	eg_st.board = {
+		"0,0": {"q": 0, "r": 0, "id": "tile_brook_straight", "rot": 0, "synergies": []},
+		"0,1": {"q": 0, "r": 1, "id": "tile_brook_straight", "rot": 2, "synergies": []}, # Not edge-matched!
+		"1,0": {"q": 1, "r": 0, "id": "tile_brook_straight", "rot": 1, "synergies": []}, # Disconnected!
+	}
+	eg_st.recalculate(false)
+	_assert(not eg_st.unlocked_residents.has("res_egret"), "Disconnected 3 water tiles do not unlock Egret")
+	eg_st.board = {
+		"0,0": {"q": 0, "r": 0, "id": "tile_brook_straight", "rot": 0, "synergies": []},
+		"0,1": {"q": 0, "r": 1, "id": "tile_brook_straight", "rot": 0, "synergies": []},
+		"0,2": {"q": 0, "r": 2, "id": "tile_brook_straight", "rot": 0, "synergies": []},
+	}
+	eg_st.recalculate(false)
+	_assert(eg_st.unlocked_residents.has("res_egret"), "3 river-connected water tiles unlock Egret via BFS")
+
+	# Verify Hotspring +6 calm synergy activates when next to bamboo
+	var hs_st := VillageState.new()
+	hs_st.board = {"0,0": {"q": 0, "r": 0, "id": "tile_bamboo", "rot": 0, "synergies": []}}
+	hs_st.recalculate(false)
+	var hs_pv := EcosystemEngine.evaluate_placement_preview(hs_st.board, "wonder_hotspring", 1, 0, 0)
+	_assert((hs_pv["synergy_tags"] as Array).has("温泉静谧 +6"), "Hotspring preview reports calm synergy tag")
+	var hs_before := hs_st.harmony
+	hs_st.board["1,0"] = {"q": 1, "r": 0, "id": "wonder_hotspring", "rot": 0, "synergies": []}
+	hs_st.recalculate(false)
+	_assert(hs_st.harmony - hs_before == int(hs_pv["harmony_gain"]), "Hotspring +6 calm bonus matches preview exactly")
+
+	# Verify AudioManager SFX fallback resolves cleanly
+	_assert(not AudioManager.resolve_sfx_path("sfx_ui_click").is_empty(), "AudioManager resolves sfx_ui_click via fallback or v02")
+	_assert(ResourceLoader.exists("res://assets/audio/bgm/amb_village_brook_wind_loop_v02.ogg"), "Spring/Summer ambient v02 ready")
+
 
 func _test_chapter_completion_and_persistence() -> void:
 	var st := VillageState.new()
@@ -272,6 +318,13 @@ func _test_full_ui_and_touch_scroll() -> void:
 	_assert(inst.hud.get_tutorial_step() == 4, "Confirming placement auto-advances TutorialCoach to final step 4")
 	inst.hud._tutorial_coach._on_next()
 	_assert(not inst.hud.is_tutorial_active() and SaveManager.is_tutorial_seen(), "Completing TutorialCoach persists tutorial_seen = true")
+
+	# Verify HUD exposes PauseHapticsCheck and camera clamp keeps view inside bounds
+	var hap_chk := inst.hud.find_child("PauseHapticsCheck", true, false) as CheckButton
+	_assert(hap_chk != null, "GameHud pause modal exposes PauseHapticsCheck")
+	var bounds := inst.world.get_camera_bounds()
+	var clamped := inst.world._clamp_camera_target(Vector2(99999, -99999))
+	_assert(bounds.has_point(clamped) or (is_equal_approx(clamped.x, bounds.end.x) and is_equal_approx(clamped.y, bounds.position.y)), "Camera target clamps cleanly inside village bounds")
 
 	# Verify HUD guide opens cleanly on UiLayer above GameHud
 	var hud_guide_btn := inst.hud.find_child("HudGuideButton", true, false) as Button

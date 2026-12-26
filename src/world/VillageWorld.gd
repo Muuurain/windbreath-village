@@ -12,6 +12,7 @@ signal mood_applied(mood_id: String)
 const PAN_DRAG_THRESHOLD := 12.0
 const MIN_ZOOM := 0.52
 const MAX_ZOOM := 1.45
+const CAM_BOUND_PADDING := 480.0
 
 var _state: VillageState
 var _tile_nodes: Dictionary = {} # "q,r" -> HexTileNode
@@ -19,8 +20,11 @@ var _active_tile_id: String = ""
 var _active_rot: int = 0
 var _preview_coord: Vector2i = Vector2i(9999, 9999)
 var _preview_info: Dictionary = {}
+var _recommended_coord: Vector2i = Vector2i(9999, 9999)
+var _recommended_gain: int = 0
 var _preview_node: HexTileNode
 var _open_slots: Array[Vector2i] = []
+var _overlay_pulse_t: float = 0.0
 
 var _cam: Camera2D
 var _canvas_mod: CanvasModulate
@@ -132,9 +136,21 @@ func sync_after_placement(q: int, r: int) -> void:
 func set_active_placement(tile_id: String, rot: int) -> void:
 	_active_tile_id = tile_id
 	_active_rot = ((rot % 6) + 6) % 6
+	_refresh_recommended_slot()
 	if _preview_coord.x != 9999:
 		_refresh_preview_at(_preview_coord)
 	_overlay_layer.queue_redraw()
+
+
+func _refresh_recommended_slot() -> void:
+	_recommended_coord = Vector2i(9999, 9999)
+	_recommended_gain = 0
+	if _state == null or _active_tile_id.is_empty():
+		return
+	var best := EcosystemEngine.suggest_best_slot(_state.board, _active_tile_id, _active_rot)
+	if not best.is_empty():
+		_recommended_coord = best["coord"]
+		_recommended_gain = int(best["harmony_gain"])
 
 
 func clear_preview() -> void:
@@ -195,6 +211,40 @@ func zoom_by(factor: float) -> void:
 	_cam.zoom = Vector2(z, z)
 
 
+func _clamp_camera_target(pos: Vector2) -> Vector2:
+	if _state == null or _state.board.is_empty():
+		return pos.clamp(Vector2(-CAM_BOUND_PADDING, -CAM_BOUND_PADDING), Vector2(CAM_BOUND_PADDING, CAM_BOUND_PADDING))
+	var min_p := Vector2(INF, INF)
+	var max_p := Vector2(-INF, -INF)
+	for k in _state.board.keys():
+		var p := HexMath.parse_key(String(k))
+		var px := HexMath.axial_to_pixel(p.x, p.y)
+		min_p.x = minf(min_p.x, px.x)
+		min_p.y = minf(min_p.y, px.y)
+		max_p.x = maxf(max_p.x, px.x)
+		max_p.y = maxf(max_p.y, px.y)
+	min_p -= Vector2(CAM_BOUND_PADDING, CAM_BOUND_PADDING)
+	max_p += Vector2(CAM_BOUND_PADDING, CAM_BOUND_PADDING)
+	return Vector2(clampf(pos.x, min_p.x, max_p.x), clampf(pos.y, min_p.y, max_p.y))
+
+
+func get_camera_bounds() -> Rect2:
+	if _state == null or _state.board.is_empty():
+		return Rect2(-CAM_BOUND_PADDING, -CAM_BOUND_PADDING, CAM_BOUND_PADDING * 2.0, CAM_BOUND_PADDING * 2.0)
+	var min_p := Vector2(INF, INF)
+	var max_p := Vector2(-INF, -INF)
+	for k in _state.board.keys():
+		var p := HexMath.parse_key(String(k))
+		var px := HexMath.axial_to_pixel(p.x, p.y)
+		min_p.x = minf(min_p.x, px.x)
+		min_p.y = minf(min_p.y, px.y)
+		max_p.x = maxf(max_p.x, px.x)
+		max_p.y = maxf(max_p.y, px.y)
+	min_p -= Vector2(CAM_BOUND_PADDING, CAM_BOUND_PADDING)
+	max_p += Vector2(CAM_BOUND_PADDING, CAM_BOUND_PADDING)
+	return Rect2(min_p, max_p - min_p)
+
+
 func recenter_camera() -> void:
 	if _state == null or _state.board.is_empty():
 		_cam.position = Vector2(0, 35)
@@ -203,7 +253,7 @@ func recenter_camera() -> void:
 	for k in _state.board.keys():
 		var p := HexMath.parse_key(String(k))
 		avg += HexMath.axial_to_pixel(p.x, p.y)
-	_cam.position = avg / float(_state.board.size()) + Vector2(0, 35)
+	_cam.position = _clamp_camera_target(avg / float(_state.board.size()) + Vector2(0, 35))
 
 
 func spawn_floating_label(world_pos: Vector2, text: String, col: Color) -> void:
@@ -221,6 +271,9 @@ func _on_synergy_triggered(q: int, r: int, label: String, color: Color) -> void:
 
 
 func _process(delta: float) -> void:
+	_overlay_pulse_t += delta
+	if _recommended_coord.x != 9999 and not has_active_preview():
+		_overlay_layer.queue_redraw()
 	if visible and _state != null:
 		_state.elapsed_seconds += delta
 		_tick_timer += delta
@@ -330,7 +383,7 @@ func _handle_pan_move(screen_pos: Vector2) -> void:
 		_pan_dragging = true
 	if _pan_dragging:
 		var delta := screen_pos - _pan_last_screen
-		_cam.position -= delta / _cam.zoom.x
+		_cam.position = _clamp_camera_target(_cam.position - delta / _cam.zoom.x)
 	_pan_last_screen = screen_pos
 
 
@@ -370,6 +423,21 @@ class _WorldOverlayDrawer extends Node2D:
 			draw_colored_polygon(pts, fill_col)
 			pts.append(pts[0])
 			draw_polyline(pts, line_col, 4.0 if is_sel else 2.2, true)
+
+		# Gentle breathing gold hint ring on the highest-harmony open slot when idle
+		if not _owner.has_active_preview() and _owner._recommended_coord.x != 9999 and _owner._open_slots.has(_owner._recommended_coord):
+			var rc := HexMath.axial_to_pixel(_owner._recommended_coord.x, _owner._recommended_coord.y)
+			var pulse := 0.55 + 0.45 * sin(_owner._overlay_pulse_t * 3.2)
+			var rpts := PackedVector2Array()
+			var rpoly := HexMath.hex_polygon(HexMath.HEX_RADIUS - 12.0 + pulse * 4.0)
+			for rp in rpoly:
+				rpts.append(rc + rp)
+			rpts.append(rpts[0])
+			draw_polyline(rpts, Color(0.98, 0.84, 0.25, 0.35 + 0.45 * pulse), 3.4, true)
+			var font := ThemeDB.fallback_font
+			if font != null and _owner._recommended_gain > 0:
+				var tip := "推荐 +%d" % _owner._recommended_gain
+				draw_string(font, rc + Vector2(-46, 8), tip, HORIZONTAL_ALIGNMENT_CENTER, 92, 18, Color(0.98, 0.92, 0.56, 0.55 + 0.35 * pulse))
 
 		# Highlight synergy links when previewing a slot
 		if _owner.has_active_preview():

@@ -1,8 +1,34 @@
 extends Node
 ## Gentle pastoral multi-layer audio manager:
-## acoustic chamber BGM (v02) + brook ambient + optional rain-chime layer + pooled UI/tile SFX.
+## acoustic chamber BGM (v02) + seasonal/brook ambient + optional rain layer + pooled UI/tile SFX.
+## Uses SFX_ASSET_MAP so upgraded external Text-to-Audio v02/v01 assets activate seamlessly once delivered,
+## falling back cleanly to existing legacy OGG files until then.
 
 const SFX_POOL_SIZE := 8
+
+const SFX_ASSET_MAP := {
+	"sfx_ui_click": "res://assets/audio/sfx/sfx_ui_click_soft_oneshot_main_v02.ogg",
+	"sfx_tile_select": "res://assets/audio/sfx/sfx_tile_select_wood_oneshot_main_v02.ogg",
+	"sfx_tile_rotate": "res://assets/audio/sfx/sfx_tile_rotate_bamboo_oneshot_main_v02.ogg",
+	"sfx_tile_place": "res://assets/audio/sfx/sfx_tile_place_earth_oneshot_main_v02.ogg",
+	"sfx_edge_match": "res://assets/audio/sfx/sfx_edge_match_water_oneshot_main_v02.ogg",
+	"sfx_synergy_chime": "res://assets/audio/sfx/sfx_synergy_chime_wind_oneshot_main_v02.ogg",
+	"sfx_resource_pop": "res://assets/audio/sfx/sfx_resource_pop_drop_oneshot_main_v02.ogg",
+	"sfx_resident_join": "res://assets/audio/sfx/sfx_resident_join_bell_oneshot_main_v02.ogg",
+	"sfx_craft_wonder": "res://assets/audio/sfx/sfx_craft_wonder_chord_oneshot_main_v02.ogg",
+	"sfx_chapter_clear": "res://assets/audio/sfx/sfx_chapter_clear_harp_oneshot_main_v02.ogg",
+	"sfx_resident_pet_warm": "res://assets/audio/sfx/sfx_resident_pet_warm_oneshot_main_v01.ogg",
+	"sfx_camera_shutter_soft": "res://assets/audio/sfx/sfx_camera_shutter_soft_oneshot_main_v01.ogg",
+	"sfx_letter_open_paper": "res://assets/audio/sfx/sfx_letter_open_paper_oneshot_main_v01.ogg",
+	"sfx_season_shift_chime": "res://assets/audio/sfx/sfx_season_shift_chime_oneshot_main_v01.ogg",
+}
+
+const SEASON_AMBIENT_MAP := {
+	"spring": "res://assets/audio/bgm/amb_village_brook_wind_loop_v02.ogg",
+	"summer": "res://assets/audio/bgm/amb_village_brook_wind_loop_v02.ogg",
+	"autumn": "res://assets/audio/bgm/amb_village_autumn_leaves_loop_main_v01.ogg",
+	"winter": "res://assets/audio/bgm/amb_village_winter_snow_loop_main_v01.ogg",
+}
 
 var _bgm_player: AudioStreamPlayer
 var _brook_player: AudioStreamPlayer
@@ -10,6 +36,7 @@ var _rain_player: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_cursor: int = 0
 var _sfx_cache: Dictionary = {}
+var _current_season_amb_path: String = ""
 
 
 func _ready() -> void:
@@ -76,6 +103,7 @@ func _start_ambient_loops() -> void:
 		if s2 is AudioStreamOggVorbis:
 			(s2 as AudioStreamOggVorbis).loop = true
 		_brook_player.stream = s2
+		_current_season_amb_path = brook_path
 		_brook_player.play()
 
 	var rain_path := "res://assets/audio/bgm/amb_village_rain_breeze_loop_v02.ogg"
@@ -101,14 +129,39 @@ func apply_volumes() -> void:
 	_rain_player.volume_db = -80.0 if (not rain_on or amb_v <= 0.01) else linear_to_db(amb_v * 0.62)
 
 
+func set_season_ambient(season_id: String) -> void:
+	var desired := String(SEASON_AMBIENT_MAP.get(season_id, SEASON_AMBIENT_MAP["spring"]))
+	if not ResourceLoader.exists(desired):
+		desired = "res://assets/audio/bgm/amb_village_brook_wind_loop_v02.ogg"
+	if desired == _current_season_amb_path or _brook_player == null or not ResourceLoader.exists(desired):
+		return
+	var s := load(desired)
+	if s is AudioStreamOggVorbis:
+		(s as AudioStreamOggVorbis).loop = true
+	_current_season_amb_path = desired
+	_brook_player.stream = s
+	_brook_player.play()
+	apply_volumes()
+
+
+func resolve_sfx_path(sfx_id: String) -> String:
+	var mapped := String(SFX_ASSET_MAP.get(sfx_id, ""))
+	if not mapped.is_empty() and ResourceLoader.exists(mapped):
+		return mapped
+	var legacy := "res://assets/audio/sfx/%s.ogg" % sfx_id
+	if ResourceLoader.exists(legacy):
+		return legacy
+	return ""
+
+
 func _on_sfx_requested(sfx_id: String, pitch_jitter: float) -> void:
 	var sfx_v := float(SaveManager.get_setting("sfx_volume", 0.80))
 	if sfx_v <= 0.01:
 		return
-	var path := "res://assets/audio/sfx/%s.ogg" % sfx_id
+	var path := resolve_sfx_path(sfx_id)
+	if path.is_empty():
+		return
 	if not _sfx_cache.has(path):
-		if not ResourceLoader.exists(path):
-			return
 		_sfx_cache[path] = load(path)
 	var stream: AudioStream = _sfx_cache[path]
 	if stream == null:

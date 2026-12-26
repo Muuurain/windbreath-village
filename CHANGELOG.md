@@ -5,6 +5,22 @@ All notable changes to **Windbreath Village (风息村落物语)** will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-27
+
+### Added
+- **16 份符合 `audio-prompt-spec` 的只读音频提示词规格文档 (`docs/audio_prompts/`)**：涵盖 10 个现有交互音效 `v02` 温润实录感升级、4 个新功能音效 `v01`（轻互动抚摸、留影快门、拆信宣纸、四季风铃转场），以及 2 条四季自然立体声环境底床 `v01`（秋枫干爽微风、冬雪静谧松风）。
+- **最高收益空位柔和提示环 & 每张手牌独立旋转记忆**：切换查看其他手牌不再覆盖已转好的方向；未预览时以柔和脉动金环提示当前最高和煦收益空位。
+- **局内暂停菜单补齐触控震动开关**（`PauseHapticsCheck`），与主菜单设置保持一致并即时持久化。
+- **`AudioManager` 升级映射钩子**：内置 `SFX_ASSET_MAP` 与 `SEASON_AMBIENT_MAP`，支持外部文字转音频交付后无缝热切换，未交付前自动平滑回退现有 `.ogg`。
+
+### Fixed
+- **预览与实际结算和煦值 100% 同源对齐**：`EcosystemEngine.evaluate_placement_preview()` 改为通过同一套 `_evaluate_board_raw()` 模拟计算差值，消除预览加分与实际增量不一致的问题。
+- **补齐温泉亭与木桥协同加分及白鹭 BFS 连通判定**：落实「温泉静谧 +6」「跨溪通途 +6」结算奖励；修正「水车磨坊」文案为带动相邻农田×2；「溪畔白鹭」改为真实 BFS 连通水系分量 ≥ 3 或拥有荷塘/木桥解锁。
+- **地图相机平移边界钳制**：防止无限拖动丢失村庄视野。
+
+### Changed
+- 将 `tools/generate_audio.py` 顶部明确标注为 Legacy / Deprecated，禁止用程序合成覆盖正式音频。
+
 ## [1.3.0] - 2026-11-25
 
 ### Changed

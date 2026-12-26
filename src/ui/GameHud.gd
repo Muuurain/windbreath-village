@@ -390,8 +390,8 @@ func _build_pause_modal() -> void:
 	_pause_modal.set_anchors_preset(Control.PRESET_CENTER)
 	_pause_modal.offset_left = -275
 	_pause_modal.offset_right = 275
-	_pause_modal.offset_top = -310
-	_pause_modal.offset_bottom = 310
+	_pause_modal.offset_top = -340
+	_pause_modal.offset_bottom = 340
 	_pause_modal.add_theme_stylebox_override("panel", UiStyles.make_panel_style(UiStyles.COL_PANEL, UiStyles.COL_SAGE, 20, 3))
 	_pause_backdrop.add_child(_pause_modal)
 
@@ -416,6 +416,14 @@ func _build_pause_modal() -> void:
 	rain_chk.button_pressed = bool(SaveManager.get_setting("rain_enabled", false))
 	rain_chk.toggled.connect(func(on: bool): SaveManager.set_setting("rain_enabled", on))
 	pv.add_child(rain_chk)
+
+	var hap_chk := CheckButton.new()
+	hap_chk.name = "PauseHapticsCheck"
+	hap_chk.text = "触控落子轻震动反馈"
+	hap_chk.add_theme_color_override("font_color", UiStyles.COL_TEXT)
+	hap_chk.button_pressed = bool(SaveManager.get_setting("haptics", true))
+	hap_chk.toggled.connect(func(on: bool): SaveManager.set_setting("haptics", on))
+	pv.add_child(hap_chk)
 
 	var help_h := HBoxContainer.new()
 	help_h.add_theme_constant_override("separation", 8)

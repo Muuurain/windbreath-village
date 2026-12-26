@@ -1,6 +1,7 @@
-"""Offline cozy pastoral audio synthesizer for Windbreath Village.
-Generates seamless looping BGM, brook & rain-chime ambient tracks, and
-warm tactile wooden/pentatonic SFX using NumPy + FFmpeg -> OGG Vorbis.
+"""[DEPRECATED / LEGACY] Offline procedural audio synthesizer for Windbreath Village v1.0.0.
+DO NOT run this script to generate or overwrite production BGM/ambience/SFX.
+Per project audio policy (audio-prompt-spec), all new and upgraded audio assets must be
+specified in docs/audio_prompts/*_prompt.md and produced via external Text-to-Audio tools.
 """
 
 from __future__ import annotations

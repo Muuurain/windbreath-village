@@ -16,6 +16,8 @@ var _guide: GameplayGuideModal
 var _active_tile_id: String = ""
 var _active_mode: String = "hand" # "hand" | "wonder"
 var _active_hand_idx: int = 0
+var _hand_rots: Array[int] = [0, 0, 0]
+var _wonder_rot: int = 0
 var _active_rot: int = 0
 
 
@@ -143,6 +145,8 @@ func _enter_world() -> void:
 
 	_active_mode = "hand"
 	_active_hand_idx = 0
+	_hand_rots = [0, 0, 0]
+	_wonder_rot = 0
 	_active_rot = 0
 	_active_tile_id = _state.hand[0] if not _state.hand.is_empty() else "tile_meadow"
 
@@ -168,7 +172,9 @@ func _on_hand_selected(idx: int) -> void:
 	_active_mode = "hand"
 	_active_hand_idx = idx
 	_active_tile_id = _state.hand[idx]
+	_active_rot = _hand_rots[idx] if idx < _hand_rots.size() else 0
 	EventBus.sfx_requested.emit("sfx_tile_select", 0.05)
+	hud.set_active_rot(_active_rot)
 	world.set_active_placement(_active_tile_id, _active_rot)
 	hud.notify_tutorial_hand()
 
@@ -177,8 +183,12 @@ func _on_hand_cycled(idx: int) -> void:
 	if _state == null:
 		return
 	_state.cycle_hand_slot(idx)
+	if idx >= 0 and idx < _hand_rots.size():
+		_hand_rots[idx] = 0
 	if _active_mode == "hand" and _active_hand_idx == idx:
+		_active_rot = 0
 		_active_tile_id = _state.hand[idx]
+		hud.set_active_rot(_active_rot)
 		world.set_active_placement(_active_tile_id, _active_rot)
 	hud.notify_tutorial_hand()
 	SaveManager.save_session(_state)
@@ -187,12 +197,18 @@ func _on_hand_cycled(idx: int) -> void:
 func _on_wonder_selected(wonder_id: String) -> void:
 	_active_mode = "wonder"
 	_active_tile_id = wonder_id
+	_active_rot = _wonder_rot
 	EventBus.sfx_requested.emit("sfx_tile_select", 0.05)
+	hud.set_active_rot(_active_rot)
 	world.set_active_placement(_active_tile_id, _active_rot)
 
 
 func _on_rotate() -> void:
 	_active_rot = (_active_rot + 1) % 6
+	if _active_mode == "hand" and _active_hand_idx < _hand_rots.size():
+		_hand_rots[_active_hand_idx] = _active_rot
+	elif _active_mode == "wonder":
+		_wonder_rot = _active_rot
 	EventBus.sfx_requested.emit("sfx_tile_rotate", 0.08)
 	hud.set_active_rot(_active_rot)
 	world.set_active_placement(_active_tile_id, _active_rot)
@@ -242,10 +258,15 @@ func _on_slot_confirmed(q: int, r: int) -> void:
 	if _active_mode == "wonder":
 		_active_mode = "hand"
 		_active_hand_idx = 0
+		_wonder_rot = 0
 		hud._dock_tab = 0
 		hud._selected_mode = "hand"
 		hud._selected_hand_idx = 0
+	elif _active_hand_idx >= 0 and _active_hand_idx < _hand_rots.size():
+		_hand_rots[_active_hand_idx] = 0
+	_active_rot = _hand_rots[_active_hand_idx] if _active_hand_idx < _hand_rots.size() else 0
 	_active_tile_id = _state.hand[_active_hand_idx] if not _state.hand.is_empty() else "tile_meadow"
+	hud.set_active_rot(_active_rot)
 	world.set_active_placement(_active_tile_id, _active_rot)
 
 	SaveManager.record_tile_placed(_state)

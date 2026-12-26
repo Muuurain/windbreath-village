@@ -5,6 +5,14 @@ All notable changes to **Windbreath Village (风息村落物语)** will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-27
+
+### Added
+- **居民真实图连通 BFS 寻路 (`VillagerManager.gd`)**：阿禾、柳姨、远风等步行居民严格沿连通石路及灯笼木桥拐弯漫步，霜羽沿水系巡游，告别穿地块直线飞移。
+- **点击居民气泡对话与冷却惊喜掉落**：轻触地图上的村民/小动物可触发弹跳动画、头顶羊皮纸台词气泡（持续 3.6 s）及 20 s 温和冷却的小礼（稻穗/茶香/竹木/好心情）。
+- **视口跟随粒子与轻动态氛围**：环境花瓣/落叶/雪花/萤火虫动态跟随相机可见区域回绕；新增 `assets/shaders/river_flow.gdshader`、溪流流动水丝、民居/茶寮炊烟、水车水花脉冲、温泉水雾与落子金色涟漪环。
+- **「赏景」纯净伴侣模式升级**：新增「留影」无 UI 截图导出（`user://snapshots/`）与「专注」轻柔番茄钟（15 / 25 / 45 分钟）。
+
 ## [1.4.0] - 2026-12-27
 
 ### Added

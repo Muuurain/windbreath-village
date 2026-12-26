@@ -75,6 +75,7 @@ func _connect_signals() -> void:
 	hud.exit_menu_requested.connect(_on_exit_to_menu)
 	hud.guide_requested.connect(func(): _guide.open(0))
 	hud.tutorial_replay_requested.connect(func(): hud.start_tutorial())
+	hud.snapshot_requested.connect(_on_snapshot_requested)
 
 	world.input_blocked = func() -> bool:
 		return hud.is_modal_open() or _guide.visible
@@ -321,6 +322,28 @@ func _on_restart_session() -> void:
 	else:
 		_state.start_chapter(_state.chapter_id)
 	_enter_world()
+
+
+func _on_snapshot_requested() -> void:
+	EventBus.sfx_requested.emit("sfx_camera_shutter_soft", 0.0)
+	hud.set_clean_bar_hidden_for_capture(true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var saved_path := ""
+	var tex := get_viewport().get_texture()
+	if tex != null:
+		var img := tex.get_image()
+		if img != null and not img.is_empty():
+			var dir_path := ProjectSettings.globalize_path("user://snapshots")
+			DirAccess.make_dir_recursive_absolute(dir_path)
+			var stamp := Time.get_datetime_string_from_system(false, false).replace(":", "-").replace("T", "_")
+			saved_path = "%s/village_%s.png" % [dir_path, stamp]
+			img.save_png(saved_path)
+	hud.set_clean_bar_hidden_for_capture(false)
+	if not saved_path.is_empty():
+		hud.show_toast("已留影：%s" % saved_path.get_file())
+	else:
+		hud.show_toast("当前渲染环境不支持截图保存")
 
 
 func _on_exit_to_menu() -> void:

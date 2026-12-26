@@ -326,6 +326,35 @@ func _test_full_ui_and_touch_scroll() -> void:
 	var clamped := inst.world._clamp_camera_target(Vector2(99999, -99999))
 	_assert(bounds.has_point(clamped) or (is_equal_approx(clamped.x, bounds.end.x) and is_equal_approx(clamped.y, bounds.position.y)), "Camera target clamps cleanly inside village bounds")
 
+	# Verify Stage 2: BFS road pathfinding, resident tap bubble/cooldown, shader & companion bar
+	_assert(ResourceLoader.exists("res://assets/shaders/river_flow.gdshader"), "river_flow.gdshader exists")
+	var path_edges := [[Vector2i(0, 0), Vector2i(1, 0)], [Vector2i(1, 0), Vector2i(2, 0)]]
+	var route := VillagerManager.find_graph_path(path_edges, Vector2i(0, 0), Vector2i(2, 0))
+	_assert(route.size() == 2 and route[0] == Vector2i(1, 0) and route[1] == Vector2i(2, 0), "BFS pathfinding traverses bridge middle tile")
+	var disconnected_route := VillagerManager.find_graph_path(path_edges, Vector2i(0, 0), Vector2i(9, 9))
+	_assert(disconnected_route.is_empty(), "BFS pathfinding returns empty for unreachable goal")
+
+	if not inst._state.unlocked_residents.is_empty():
+		var rid := inst._state.unlocked_residents[0]
+		inst.world._villagers.sync_with_state(inst._state, inst._state.mood_id)
+		var pos_map := inst.world._villagers.get_actor_positions()
+		if pos_map.has(rid):
+			var tap1 := inst.world._villagers.try_tap_resident(Vector2(pos_map[rid]) + Vector2(0, -18))
+			_assert(not tap1.is_empty() and int(tap1["gift_amt"]) == 1, "First tap on resident shows quote & grants gift")
+			var tap2 := inst.world._villagers.try_tap_resident(Vector2(pos_map[rid]) + Vector2(0, -18))
+			_assert(not tap2.is_empty() and int(tap2["gift_amt"]) == 0, "Immediate second tap respects gift cooldown")
+
+	var focus_btn := inst.hud.find_child("FocusTimerButton", true, false) as Button
+	var snap_btn := inst.hud.find_child("SnapshotButton", true, false) as Button
+	_assert(focus_btn != null and snap_btn != null, "CleanView companion bar exposes FocusTimerButton & SnapshotButton")
+	if focus_btn != null:
+		inst.hud._cycle_focus_timer()
+		_assert(focus_btn.text == "15:00", "Focus timer cycles to 15:00")
+		inst.hud._cycle_focus_timer()
+		inst.hud._cycle_focus_timer()
+		inst.hud._cycle_focus_timer()
+		_assert(focus_btn.text == "专注: 关", "Focus timer wraps cleanly back to off")
+
 	# Verify HUD guide opens cleanly on UiLayer above GameHud
 	var hud_guide_btn := inst.hud.find_child("HudGuideButton", true, false) as Button
 	_assert(hud_guide_btn != null, "GameHud exposes HudGuideButton")

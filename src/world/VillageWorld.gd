@@ -61,6 +61,7 @@ func _ready() -> void:
 	add_child(_preview_node)
 
 	_villagers = VillagerManager.new()
+	_villagers.resident_interacted.connect(_on_resident_interacted)
 	add_child(_villagers)
 
 	_vfx_layer = _FloatingVfxLayer.new(self)
@@ -270,10 +271,26 @@ func _on_synergy_triggered(q: int, r: int, label: String, color: Color) -> void:
 	spawn_floating_label(HexMath.axial_to_pixel(q, r), label, color)
 
 
+func _on_resident_interacted(_rid: String, wpos: Vector2, gift_type: String, gift_amt: int, _quote: String) -> void:
+	UiStyles.trigger_haptic(14)
+	EventBus.sfx_requested.emit("sfx_resident_pet_warm", 0.06)
+	if gift_amt > 0 and not gift_type.is_empty():
+		var label_map := {"grain": "稻穗", "tea": "茶香", "bamboo": "竹木", "harmony": "好心情"}
+		spawn_floating_label(wpos + Vector2(0, -18), "+%d %s" % [gift_amt, String(label_map.get(gift_type, ""))], Color(1.0, 0.94, 0.56))
+
+
+func set_season_visual(season_id: String) -> void:
+	if _villagers != null:
+		_villagers.set_season(season_id)
+
+
 func _process(delta: float) -> void:
 	_overlay_pulse_t += delta
 	if _recommended_coord.x != 9999 and not has_active_preview():
 		_overlay_layer.queue_redraw()
+	if _cam != null and _villagers != null:
+		var vp_size := get_viewport_rect().size / _cam.zoom
+		_villagers.set_view_rect(Rect2(_cam.get_screen_center_position() - vp_size * 0.5, vp_size))
 	if visible and _state != null:
 		_state.elapsed_seconds += delta
 		_tick_timer += delta
@@ -388,9 +405,14 @@ func _handle_pan_move(screen_pos: Vector2) -> void:
 
 
 func _handle_world_tap(screen_pos: Vector2) -> void:
-	if _state == null or _active_tile_id.is_empty():
+	if _state == null:
 		return
 	var world_pos := get_viewport().get_canvas_transform().affine_inverse() * screen_pos
+	# Let players greet & pat wandering villagers/animals before checking open hex slots
+	if _villagers != null and not _villagers.try_tap_resident(world_pos).is_empty():
+		return
+	if _active_tile_id.is_empty():
+		return
 	var coord := HexMath.pixel_to_axial(world_pos)
 	if not EcosystemEngine.can_place_at(_state.board, coord.x, coord.y):
 		return

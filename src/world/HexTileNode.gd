@@ -11,12 +11,14 @@ var rot: int = 0
 var is_preview: bool = false
 
 var _base_sprite: Sprite2D
-var _channel_layer: Node2D
+var _channel_layer: _ChannelDrawer
 var _prop_sprite: Sprite2D
 var _lantern_glow: Sprite2D
 var _syn_badge: Sprite2D
+var _ambient_layer: _AmbientFxDrawer
 var _edges: Array[String] = []
 var _is_water: bool = false
+var _ripple_t: float = -1.0
 
 
 func setup(p_q: int, p_r: int, p_tile_id: String, p_rot: int, p_preview: bool = false) -> void:
@@ -40,6 +42,7 @@ func _clear_children() -> void:
 	_prop_sprite = null
 	_lantern_glow = null
 	_syn_badge = null
+	_ambient_layer = null
 
 
 func _build_visuals() -> void:
@@ -58,7 +61,7 @@ func _build_visuals() -> void:
 		add_child(_base_sprite)
 
 	# 2. Custom River / Road Channel Overlay (aligned to exact 60° edge midpoints)
-	_channel_layer = _ChannelDrawer.new(_edges, _is_water, tile_id == "tile_pond")
+	_channel_layer = _ChannelDrawer.new(_edges, _is_water, tile_id in ["tile_pond", "tile_lotus_stream"])
 	add_child(_channel_layer)
 
 	# 3. Prop or Wonder Landmark Sprite
@@ -75,9 +78,9 @@ func _build_visuals() -> void:
 			smat.shader = load("res://assets/shaders/wind_sway.gdshader")
 			smat.set_shader_parameter("phase_offset", float(q * 1.7 + r * 2.3))
 			_prop_sprite.material = smat
-		elif tile_id == "tile_pond" and ResourceLoader.exists("res://assets/shaders/water_shimmer.gdshader"):
+		elif tile_id in ["tile_pond", "tile_lotus_stream"] and ResourceLoader.exists("res://assets/shaders/river_flow.gdshader"):
 			var wmat := ShaderMaterial.new()
-			wmat.shader = load("res://assets/shaders/water_shimmer.gdshader")
+			wmat.shader = load("res://assets/shaders/river_flow.gdshader")
 			_prop_sprite.material = wmat
 
 		add_child(_prop_sprite)
@@ -107,6 +110,18 @@ func _build_visuals() -> void:
 
 	if is_preview:
 		modulate = Color(1.0, 1.0, 1.0, 0.84)
+	else:
+		# Lightweight living ambient micro-effects (smoke, steam, waterwheel splash, ripple)
+		var fx_kind := ""
+		if tile_id in ["tile_road_cottage", "wonder_teahouse"]:
+			fx_kind = "smoke"
+		elif tile_id == "wonder_hotspring":
+			fx_kind = "steam"
+		elif tile_id == "wonder_watermill":
+			fx_kind = "splash"
+		_ambient_layer = _AmbientFxDrawer.new(fx_kind)
+		_ambient_layer.z_index = 4
+		add_child(_ambient_layer)
 
 
 func set_synergy_active(active: bool) -> void:
@@ -122,21 +137,46 @@ func set_lantern_power(power: float) -> void:
 
 
 func play_place_anim() -> void:
+	_ripple_t = 0.0
+	if _ambient_layer != null:
+		_ambient_layer.trigger_ripple()
 	scale = Vector2(0.55, 0.55)
 	var tw := create_tween()
 	tw.tween_property(self, "scale", Vector2(1.07, 1.07), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(self, "scale", Vector2.ONE, 0.12)
 
 
+func _process(delta: float) -> void:
+	if is_preview or not is_visible_in_tree():
+		return
+	if _channel_layer != null and _channel_layer.has_rivers():
+		_channel_layer.advance_phase(delta)
+	if _ambient_layer != null and _ambient_layer.needs_tick():
+		_ambient_layer.advance(delta)
+
+
 class _ChannelDrawer extends Node2D:
 	var _edges: Array[String]
 	var _is_water: bool
 	var _is_pond: bool
+	var _phase: float = 0.0
+	var _has_river: bool = false
 
 	func _init(edges: Array[String], is_water: bool, is_pond: bool) -> void:
 		_edges = edges
 		_is_water = is_water
 		_is_pond = is_pond
+		for e in edges:
+			if e == "river":
+				_has_river = true
+				break
+
+	func has_rivers() -> bool:
+		return _has_river
+
+	func advance_phase(delta: float) -> void:
+		_phase += delta * 1.1
+		queue_redraw()
 
 	func _draw() -> void:
 		var river_pts: Array[Vector2] = []
@@ -152,6 +192,14 @@ class _ChannelDrawer extends Node2D:
 			_draw_channel_set(river_pts, Color(0.32, 0.64, 0.68, 0.92), Color(0.45, 0.82, 0.90, 0.96), Color(0.84, 0.97, 1.0, 0.65), 34.0)
 			if _is_water and not _is_pond and river_pts.size() != 2:
 				draw_circle(Vector2.ZERO, 17.0, Color(0.45, 0.82, 0.90, 0.96))
+			# Gentle animated flowing sparkle dashes along river curves
+			for idx in range(river_pts.size()):
+				var p_end := river_pts[idx]
+				for k in range(2):
+					var t := fposmod(_phase * 0.35 + float(k) * 0.5 + float(idx) * 0.17, 1.0)
+					var pos := Vector2.ZERO.lerp(p_end, t)
+					var dir := p_end.normalized()
+					draw_line(pos - dir * 7.0, pos + dir * 7.0, Color(0.95, 0.99, 1.0, 0.55 * sin(t * PI)), 3.0, true)
 
 		if not road_pts.is_empty():
 			_draw_channel_set(road_pts, Color(0.64, 0.54, 0.40, 0.88), Color(0.91, 0.84, 0.70, 0.95), Color(0.98, 0.94, 0.86, 0.55), 22.0)
@@ -178,3 +226,53 @@ class _ChannelDrawer extends Node2D:
 			var u := 1.0 - t
 			poly.append(u * u * a + 2.0 * u * t * ctrl + t * t * b)
 		draw_polyline(poly, col, w, true)
+
+
+class _AmbientFxDrawer extends Node2D:
+	var _kind: String = ""
+	var _t: float = 0.0
+	var _ripple: float = -1.0
+
+	func _init(kind: String) -> void:
+		_kind = kind
+		_t = randf() * 10.0
+
+	func trigger_ripple() -> void:
+		_ripple = 0.0
+		queue_redraw()
+
+	func needs_tick() -> bool:
+		return (not _kind.is_empty()) or _ripple >= 0.0
+
+	func advance(delta: float) -> void:
+		_t += delta
+		if _ripple >= 0.0:
+			_ripple += delta
+			if _ripple >= 0.55:
+				_ripple = -1.0
+		queue_redraw()
+
+	func _draw() -> void:
+		if _kind == "smoke":
+			for i in range(3):
+				var p := fposmod(_t * 0.45 + float(i) * 0.33, 1.0)
+				var pos := Vector2(22.0 + sin(p * 4.5 + float(i)) * 8.0, -56.0 - p * 40.0)
+				draw_circle(pos, 5.0 + p * 8.0, Color(0.98, 0.96, 0.90, 0.38 * (1.0 - p)))
+		elif _kind == "steam":
+			for i in range(4):
+				var p := fposmod(_t * 0.38 + float(i) * 0.25, 1.0)
+				var pos := Vector2(-22.0 + float(i) * 14.0 + sin(p * 3.8 + float(i)) * 7.0, -10.0 - p * 44.0)
+				draw_circle(pos, 7.0 + p * 10.0, Color(0.97, 0.99, 1.0, 0.32 * sin(p * PI)))
+		elif _kind == "splash":
+			for i in range(3):
+				var p := fposmod(_t * 1.4 + float(i) * 0.33, 1.0)
+				var pos := Vector2(18.0 + float(i - 1) * 9.0, 6.0 - sin(p * PI) * 14.0)
+				draw_circle(pos, 3.0 + (1.0 - p) * 2.5, Color(0.92, 0.98, 1.0, 0.65 * (1.0 - p)))
+		if _ripple >= 0.0:
+			var rp := _ripple / 0.55
+			var rad := HexMath.HEX_RADIUS * (0.72 + rp * 0.52)
+			var pts := PackedVector2Array()
+			for pt in HexMath.hex_polygon(rad):
+				pts.append(pt)
+			pts.append(pts[0])
+			draw_polyline(pts, Color(1.0, 0.92, 0.52, 0.85 * (1.0 - rp)), 5.0 * (1.0 - rp * 0.6), true)

@@ -18,6 +18,9 @@ signal restart_chapter_requested()
 signal exit_menu_requested()
 signal guide_requested()
 signal tutorial_replay_requested()
+signal snapshot_requested()
+
+const FOCUS_PRESETS := [0, 15, 25, 45] # minutes
 
 var _state: VillageState
 var _selected_mode: String = "hand" # "hand" | "wonder"
@@ -27,9 +30,13 @@ var _active_rot: int = 0
 var _dock_tab: int = 0 # 0=hand, 1=wonders
 var _clean_view: bool = false
 var _tutorial_coach: TutorialCoach
+var _focus_preset_idx: int = 0
+var _focus_remaining: float = 0.0
 
 var _root: Control
 var _chrome_box: Control
+var _clean_bar: HBoxContainer
+var _focus_btn: Button
 var _restore_btn: Button
 var _title_lbl: Label
 var _mood_btn: Button
@@ -81,19 +88,44 @@ func _build_ui() -> void:
 	UiStyles.apply_safe_area_padding(_chrome_box, 12.0, 14.0)
 	_root.add_child(_chrome_box)
 
-	# Scenic Clean-View Restore Pill
+	# Scenic Clean-View Companion Bar (Photo Snapshot + Gentle Focus Timer + Restore)
+	_clean_bar = HBoxContainer.new()
+	_clean_bar.name = "CleanViewBar"
+	_clean_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_clean_bar.offset_left = -352
+	_clean_bar.offset_right = -14
+	_clean_bar.offset_top = 24
+	_clean_bar.offset_bottom = 66
+	_clean_bar.alignment = BoxContainer.ALIGNMENT_END
+	_clean_bar.add_theme_constant_override("separation", 6)
+	_clean_bar.visible = false
+	_root.add_child(_clean_bar)
+
+	_focus_btn = Button.new()
+	_focus_btn.name = "FocusTimerButton"
+	_focus_btn.text = "专注: 关"
+	_focus_btn.custom_minimum_size = Vector2(108, 42)
+	UiStyles.style_button(_focus_btn, UiStyles.COL_SAGE, false, 42.0)
+	_focus_btn.add_theme_font_size_override("font_size", 14)
+	_focus_btn.pressed.connect(_cycle_focus_timer)
+	_clean_bar.add_child(_focus_btn)
+
+	var snap_btn := Button.new()
+	snap_btn.name = "SnapshotButton"
+	snap_btn.text = "留影"
+	snap_btn.custom_minimum_size = Vector2(78, 42)
+	UiStyles.style_button(snap_btn, UiStyles.COL_GOLD, true, 42.0)
+	snap_btn.add_theme_font_size_override("font_size", 14)
+	snap_btn.pressed.connect(func(): snapshot_requested.emit())
+	_clean_bar.add_child(snap_btn)
+
 	_restore_btn = Button.new()
 	_restore_btn.text = "显示界面"
-	_restore_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_restore_btn.offset_left = -124
-	_restore_btn.offset_right = -14
-	_restore_btn.offset_top = 24
-	_restore_btn.offset_bottom = 66
-	_restore_btn.visible = false
+	_restore_btn.custom_minimum_size = Vector2(106, 42)
 	UiStyles.style_button(_restore_btn, UiStyles.COL_WOOD, true, 42.0)
-	_restore_btn.add_theme_font_size_override("font_size", 15)
+	_restore_btn.add_theme_font_size_override("font_size", 14)
 	_restore_btn.pressed.connect(func(): _set_clean_view(false))
-	_root.add_child(_restore_btn)
+	_clean_bar.add_child(_restore_btn)
 
 	# TOP HUD STACK
 	var top_v := VBoxContainer.new()
@@ -569,8 +601,34 @@ func _build_clear_modal() -> void:
 func _set_clean_view(on: bool) -> void:
 	_clean_view = on
 	_chrome_box.visible = not on
-	_restore_btn.visible = on
+	if _clean_bar != null:
+		_clean_bar.visible = on
 	EventBus.sfx_requested.emit("sfx_ui_click", 0.0)
+
+
+func set_clean_bar_hidden_for_capture(hidden: bool) -> void:
+	if _clean_bar != null:
+		_clean_bar.visible = (not hidden) and _clean_view
+
+
+func _cycle_focus_timer() -> void:
+	EventBus.sfx_requested.emit("sfx_ui_click", 0.0)
+	_focus_preset_idx = (_focus_preset_idx + 1) % FOCUS_PRESETS.size()
+	var mins: int = FOCUS_PRESETS[_focus_preset_idx]
+	_focus_remaining = float(mins) * 60.0
+	_update_focus_label()
+
+
+func _update_focus_label() -> void:
+	if _focus_btn == null:
+		return
+	if _focus_remaining <= 0.0:
+		_focus_btn.text = "专注: 关"
+	else:
+		var total := int(ceilf(_focus_remaining))
+		var m := total / 60
+		var s := total % 60
+		_focus_btn.text = "%02d:%02d" % [m, s]
 
 
 func bind_state(state: VillageState) -> void:
@@ -881,3 +939,12 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			_toast_panel.visible = false
+	if _focus_remaining > 0.0:
+		_focus_remaining -= delta
+		if _focus_remaining <= 0.0:
+			_focus_remaining = 0.0
+			_focus_preset_idx = 0
+			UiStyles.trigger_haptic(80)
+			EventBus.sfx_requested.emit("sfx_season_shift_chime", 0.0)
+			show_toast("专注时光完成，伸个懒腰喝口热茶吧")
+		_update_focus_label()

@@ -9,12 +9,14 @@ var residents: Array[Dictionary] = []
 var chapters: Array[Dictionary] = []
 var postcards: Array[Dictionary] = []
 var moods: Array[Dictionary] = []
+var seasons: Array[Dictionary] = []
 
 var _tile_map: Dictionary = {}
 var _resident_map: Dictionary = {}
 var _chapter_map: Dictionary = {}
 var _postcard_map: Dictionary = {}
 var _mood_map: Dictionary = {}
+var _season_map: Dictionary = {}
 
 
 func _ready() -> void:
@@ -23,6 +25,7 @@ func _ready() -> void:
 	_build_chapters()
 	_build_postcards()
 	_build_moods()
+	_build_seasons()
 	_index_all()
 
 
@@ -44,6 +47,9 @@ func _index_all() -> void:
 	_mood_map.clear()
 	for m in moods:
 		_mood_map[String(m["id"])] = m
+	_season_map.clear()
+	for s in seasons:
+		_season_map[String(s["id"])] = s
 
 
 func get_tile(id: String) -> Dictionary:
@@ -64,6 +70,10 @@ func get_postcard(id: String) -> Dictionary:
 
 func get_mood(id: String) -> Dictionary:
 	return _mood_map.get(id, {})
+
+
+func get_season(id: String) -> Dictionary:
+	return _season_map.get(id, {})
 
 
 func _build_tiles() -> void:
@@ -199,6 +209,32 @@ func _build_tiles() -> void:
 			"weight": 1.0,
 			"desc": "三岔石板小路枢纽，方便把农田、工坊与民居连成完整路网。",
 		},
+		{
+			"id": "tile_orchard",
+			"name": "山坡果林",
+			"category": "nature",
+			"base_tex": "res://assets/art/tiles/hex_base_farm.png",
+			"prop_tex": "res://assets/art/tiles/prop_orchard.png",
+			"edges": ["grass", "road", "grass", "grass", "grass", "grass"],
+			"produces": {"bamboo": 2, "tea": 1, "harmony": 4},
+			"sway": true,
+			"is_water": false,
+			"weight": 1.05,
+			"desc": "挂满暖橙桃柿的坡地果树，兼产竹木与茶香，并美化相邻民居。",
+		},
+		{
+			"id": "tile_lotus_stream",
+			"name": "曲溪荷湾",
+			"category": "water",
+			"base_tex": "res://assets/art/tiles/hex_base_water.png",
+			"prop_tex": "res://assets/art/tiles/prop_lotus_stream.png",
+			"edges": ["river", "grass", "grass", "river", "grass", "grass"],
+			"produces": {"harmony": 4},
+			"sway": false,
+			"is_water": true,
+			"weight": 1.0,
+			"desc": "双曲莲花溪湾，既可接通弯曲水系、灌溉农田，也让邻舍成为风景宅并吸引白鹭。",
+		},
 	]
 
 	wonders = [
@@ -276,6 +312,21 @@ func _build_tiles() -> void:
 			"has_lantern": true,
 			"short_desc": "温泉静谧 · 招雪顶小狐",
 			"desc": "【风物】热气袅袅的天然石泉亭，吸引珍稀雪顶狐狸前来看景安居。",
+		},
+		{
+			"id": "wonder_pavilion",
+			"name": "望月凉亭",
+			"category": "wonder",
+			"base_tex": "res://assets/art/tiles/hex_base_blossom.png",
+			"prop_tex": "res://assets/art/landmarks/lm_pavilion.png",
+			"edges": ["road", "grass", "road", "grass", "grass", "grass"],
+			"produces": {"harmony": 18},
+			"cost": {"bamboo": 7, "grain": 5},
+			"sway": false,
+			"is_water": false,
+			"has_lantern": true,
+			"short_desc": "赏景佳处 · 风景宅兼美邻",
+			"desc": "【风物】青瓦飞檐的歇脚凉亭，既计为宜居风景宅，也能点亮相邻民居景致。",
 		},
 	]
 
@@ -401,7 +452,7 @@ func _build_chapters() -> void:
 			"name": "第四章 · 萤火茶寮",
 			"subtitle": "夜色煮茗听风铃 · 伴随萤火虫入夜",
 			"default_mood": "night",
-			"postcard_id": "pc_03",
+			"postcard_id": "pc_05",
 			"seed_tiles": [
 				{"q": 0, "r": 0, "id": "tile_tea", "rot": 0},
 				{"q": 0, "r": 1, "id": "tile_bamboo", "rot": 0},
@@ -437,7 +488,7 @@ func _build_chapters() -> void:
 			"name": "第六章 · 万象桃源",
 			"subtitle": "山水茶香俱全 · 筑成心中的风息桃源",
 			"default_mood": "afternoon",
-			"postcard_id": "pc_04",
+			"postcard_id": "pc_06",
 			"seed_tiles": [
 				{"q": 0, "r": 0, "id": "tile_pond", "rot": 0},
 				{"q": 1, "r": -1, "id": "tile_wheat", "rot": 0},
@@ -477,6 +528,18 @@ func _build_postcards() -> void:
 			"title": "红叶云泉",
 			"image": "res://assets/art/postcards/postcard_04.png",
 			"caption": "枫叶飘落进冒着白气的石泉，远道而来的雪顶小狐也悄悄坐下赏起晚风。",
+		},
+		{
+			"id": "pc_05",
+			"title": "萤火茶寮",
+			"image": "res://assets/art/postcards/postcard_05.png",
+			"caption": "灯笼照暖半间茶寮，竹林深处风铃轻晃，月影沿着清溪碎成满河萤光。",
+		},
+		{
+			"id": "pc_06",
+			"title": "万象桃源",
+			"image": "res://assets/art/postcards/postcard_06.png",
+			"caption": "从坡顶俯瞰：麦浪、茶梯、木桥、水车与云泉交织成一座会呼吸的小桃源。",
 		},
 	]
 
@@ -522,5 +585,34 @@ func _build_moods() -> void:
 			"lantern_power": 1.35,
 			"fireflies": true,
 			"petals": false,
+		},
+	]
+
+
+func _build_seasons() -> void:
+	seasons = [
+		{
+			"id": "spring",
+			"name": "春樱",
+			"tint": Color(1.0, 0.98, 0.99, 1.0),
+			"sky_tint": Color(1.0, 0.97, 0.99, 1.0),
+		},
+		{
+			"id": "summer",
+			"name": "夏荷",
+			"tint": Color(0.95, 1.0, 0.95, 1.0),
+			"sky_tint": Color(0.93, 1.0, 0.96, 1.0),
+		},
+		{
+			"id": "autumn",
+			"name": "秋枫",
+			"tint": Color(1.0, 0.92, 0.80, 1.0),
+			"sky_tint": Color(1.0, 0.89, 0.78, 1.0),
+		},
+		{
+			"id": "winter",
+			"name": "冬雪",
+			"tint": Color(0.90, 0.95, 1.02, 1.0),
+			"sky_tint": Color(0.88, 0.94, 1.0, 1.0),
 		},
 	]

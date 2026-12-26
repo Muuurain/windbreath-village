@@ -22,6 +22,9 @@ ART_DIR = ROOT / "assets" / "art"
 ARTIFACT_BRAIN_FALLBACK = Path(
     r"C:\Users\12405\.gemini\antigravity\brain\9da98ab7-22cb-4fdf-94a2-0dc2a29f8a21"
 )
+V2_ARTIFACT_FALLBACK = Path(
+    r"C:\Users\12405\.gemini\antigravity\brain\cbd512f7-b6bd-4b03-8c43-50e5a1eda19e"
+)
 
 RAW_SOURCES = {
     "menu_bg.jpg": "menu_bg_1795598219350.jpg",
@@ -33,6 +36,15 @@ RAW_SOURCES = {
     "sheet_postcards.jpg": "sheet_postcards_1795598194064.jpg",
 }
 
+V2_RAW_SOURCES = {
+    "postcard_05_raw.jpg": "firefly_teahouse_postcard_1798315422660.jpg",
+    "postcard_06_raw.jpg": "windbreath_sanctuary_panorama_1798315422260.jpg",
+    "prop_orchard_raw.jpg": "orchard_trees_prop_1798315432312.jpg",
+    "prop_lotus_stream_raw.jpg": "water_garden_brook_bay_sprite_1798315424007.jpg",
+    "lm_pavilion_raw.jpg": "moon_gazing_pavilion_1798315428513.jpg",
+    "adaptive_fg_raw.jpg": "windbreath_adaptive_icon_foreground_1798315430608.jpg",
+}
+
 
 def sync_raw_sources() -> None:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
@@ -40,6 +52,10 @@ def sync_raw_sources() -> None:
         dst = RAW_DIR / dst_name
         if not dst.exists() and (ARTIFACT_BRAIN_FALLBACK / src_name).exists():
             shutil.copy2(ARTIFACT_BRAIN_FALLBACK / src_name, dst)
+    for dst_name, src_name in V2_RAW_SOURCES.items():
+        dst = RAW_DIR / dst_name
+        if not dst.exists() and (V2_ARTIFACT_FALLBACK / src_name).exists():
+            shutil.copy2(V2_ARTIFACT_FALLBACK / src_name, dst)
 
 
 def remove_white_bg(cell: Image.Image, target_size: int = 256, remove_inner_holes: bool = True) -> Image.Image:
@@ -280,6 +296,88 @@ def process_key_art_and_icon() -> None:
         ic.resize((192, 192), Image.Resampling.LANCZOS).save(ui_dir / "launcher_192.png", "PNG", optimize=True)
 
 
+def process_v2_assets() -> None:
+    # 1. Two new 4:3 illustrated postcards (640x480 RGBA)
+    pc_dir = ART_DIR / "postcards"
+    pc_dir.mkdir(parents=True, exist_ok=True)
+    for raw_name, out_name in [
+        ("postcard_05_raw.jpg", "postcard_05.png"),
+        ("postcard_06_raw.jpg", "postcard_06.png"),
+    ]:
+        p = RAW_DIR / raw_name
+        if p.exists():
+            im = Image.open(p).convert("RGB")
+            target_ratio = 640.0 / 480.0
+            cur_ratio = im.width / im.height
+            if cur_ratio > target_ratio:
+                nw = int(round(im.height * target_ratio))
+                x0 = (im.width - nw) // 2
+                im = im.crop((x0, 0, x0 + nw, im.height))
+            else:
+                nh = int(round(im.width / target_ratio))
+                y0 = (im.height - nh) // 2
+                im = im.crop((0, y0, im.width, y0 + nh))
+            im.resize((640, 480), Image.Resampling.LANCZOS).convert("RGBA").save(pc_dir / out_name, "PNG", optimize=True)
+
+    # 2. Isolated transparent props & new landmark
+    single_jobs = [
+        ("prop_orchard_raw.jpg", ART_DIR / "tiles" / "prop_orchard.png", 224, True),
+        ("prop_lotus_stream_raw.jpg", ART_DIR / "tiles" / "prop_lotus_stream.png", 224, False),
+        ("lm_pavilion_raw.jpg", ART_DIR / "landmarks" / "lm_pavilion.png", 240, False),
+    ]
+    for raw_name, out_path, sz, holes in single_jobs:
+        p = RAW_DIR / raw_name
+        if p.exists():
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            cell = Image.open(p).convert("RGB")
+            proc = remove_white_bg(cell, target_size=sz, remove_inner_holes=holes)
+            proc.save(out_path, "PNG", optimize=True)
+
+    # 3. Android Adaptive Icon (432x432 fg / bg / monochrome) + Windows .ico
+    ui_dir = ART_DIR / "ui"
+    ui_dir.mkdir(parents=True, exist_ok=True)
+    fg_raw = RAW_DIR / "adaptive_fg_raw.jpg"
+    if fg_raw.exists():
+        raw_fg = Image.open(fg_raw).convert("RGB")
+        # Fit island tightly inside 66% safe zone (280px inside 432x432 canvas)
+        island = remove_white_bg(raw_fg, target_size=288, remove_inner_holes=False)
+        fg_canvas = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+        fg_canvas.paste(island, ((432 - 288) // 2, (432 - 288) // 2), island)
+        fg_canvas.save(ui_dir / "adaptive_fg_432.png", "PNG", optimize=True)
+
+        # Clean monochrome white silhouette from foreground alpha
+        fg_arr = np.array(fg_canvas)
+        mono = np.zeros_like(fg_arr)
+        mono[:, :, 0:3] = 255
+        mono[:, :, 3] = fg_arr[:, :, 3]
+        Image.fromarray(mono, mode="RGBA").save(ui_dir / "adaptive_mono_432.png", "PNG", optimize=True)
+
+    # Pastoral sage-teal gradient background matching launcher_512 sunset warmth
+    S = 432
+    yy, xx = np.mgrid[0:S, 0:S]
+    t = np.clip(yy / float(S - 1), 0.0, 1.0)
+    bg_arr = np.zeros((S, S, 4), dtype=np.uint8)
+    top_col = np.array([56.0, 114.0, 122.0])
+    mid_col = np.array([92.0, 146.0, 136.0])
+    glow_band = np.exp(-((t - 0.62) / 0.14) ** 2) * 0.42
+    glow_col = np.array([242.0, 194.0, 146.0])
+    for ch in range(3):
+        base = top_col[ch] * (1.0 - t) + mid_col[ch] * t
+        col = base * (1.0 - glow_band) + glow_col[ch] * glow_band
+        bg_arr[:, :, ch] = np.clip(col, 0, 255).astype(np.uint8)
+    bg_arr[:, :, 3] = 255
+    Image.fromarray(bg_arr, mode="RGBA").save(ui_dir / "adaptive_bg_432.png", "PNG", optimize=True)
+
+    launcher_512 = ui_dir / "launcher_512.png"
+    if launcher_512.exists():
+        im = Image.open(launcher_512).convert("RGBA")
+        im.save(
+            ui_dir / "windbreath.ico",
+            format="ICO",
+            sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+        )
+
+
 def main() -> None:
     sync_raw_sources()
     process_key_art_and_icon()
@@ -333,7 +431,8 @@ def main() -> None:
         remove_bg=False,
     )
     generate_hex_bases()
-    print("Processed all Nanobanana sheets & procedural hex bases cleanly.")
+    process_v2_assets()
+    print("Processed all Nanobanana sheets, v2.0 expansion art, icons & procedural hex bases cleanly.")
 
 
 if __name__ == "__main__":

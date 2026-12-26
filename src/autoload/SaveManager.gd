@@ -5,13 +5,30 @@ extends Node
 
 const META_PATH := "user://windbreath_meta.json"
 const RESUME_PATH := "user://windbreath_chapter_resume.json"
-const ZEN_PATH := "user://windbreath_zen_village.json"
+const LEGACY_ZEN_PATH := "user://windbreath_zen_village.json"
+const ZEN_SLOT_COUNT := 3
 
 var meta_data: Dictionary = {}
 
 
 func _ready() -> void:
 	load_meta()
+	_migrate_legacy_zen_if_needed()
+
+
+func _zen_slot_path(slot_idx: int) -> String:
+	return "user://windbreath_zen_slot_%d.json" % clampi(slot_idx, 0, ZEN_SLOT_COUNT - 1)
+
+
+func _migrate_legacy_zen_if_needed() -> void:
+	var slot0 := _zen_slot_path(0)
+	if FileAccess.file_exists(LEGACY_ZEN_PATH) and not FileAccess.file_exists(slot0):
+		var src := FileAccess.open(LEGACY_ZEN_PATH, FileAccess.READ)
+		if src != null:
+			var raw := src.get_as_text()
+			var dst := FileAccess.open(slot0, FileAccess.WRITE)
+			if dst != null:
+				dst.store_string(raw)
 
 
 func _default_meta() -> Dictionary:
@@ -21,6 +38,7 @@ func _default_meta() -> Dictionary:
 		"unlocked_residents": [],
 		"total_tiles_placed": 0,
 		"best_zen_harmony": 0,
+		"wishes_fulfilled": 0,
 		"tutorial_seen": false,
 		"settings": {
 			"bgm_volume": 0.65,
@@ -110,10 +128,15 @@ func record_chapter_complete(ch_id: String, postcard_id: String, state: VillageS
 	record_tile_placed(state)
 
 
+func record_wish_fulfilled() -> void:
+	meta_data["wishes_fulfilled"] = int(meta_data.get("wishes_fulfilled", 0)) + 1
+	save_meta()
+
+
 func save_session(state: VillageState) -> void:
 	if state == null:
 		return
-	var path := ZEN_PATH if state.mode == "zen" else RESUME_PATH
+	var path := _zen_slot_path(state.zen_slot) if state.mode == "zen" else RESUME_PATH
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(state.to_dict()))
@@ -123,12 +146,42 @@ func has_chapter_resume() -> bool:
 	return FileAccess.file_exists(RESUME_PATH)
 
 
-func has_zen_save() -> bool:
-	return FileAccess.file_exists(ZEN_PATH)
+func has_zen_save(slot_idx: int = -1) -> bool:
+	if slot_idx >= 0:
+		return FileAccess.file_exists(_zen_slot_path(slot_idx))
+	for i in range(ZEN_SLOT_COUNT):
+		if FileAccess.file_exists(_zen_slot_path(i)):
+			return true
+	return FileAccess.file_exists(LEGACY_ZEN_PATH)
 
 
-func load_session(is_zen: bool) -> VillageState:
-	var path := ZEN_PATH if is_zen else RESUME_PATH
+func list_zen_slots() -> Array[Dictionary]:
+	_migrate_legacy_zen_if_needed()
+	var out: Array[Dictionary] = []
+	for i in range(ZEN_SLOT_COUNT):
+		var path := _zen_slot_path(i)
+		if not FileAccess.file_exists(path):
+			out.append({"slot": i, "exists": false, "title": "画卷槽 %d" % (i + 1), "tiles": 0, "harmony": 0, "season_id": "spring"})
+			continue
+		var st := load_session(true, i)
+		if st == null:
+			out.append({"slot": i, "exists": false, "title": "画卷槽 %d" % (i + 1), "tiles": 0, "harmony": 0, "season_id": "spring"})
+		else:
+			out.append({
+				"slot": i,
+				"exists": true,
+				"title": st.zen_title if not st.zen_title.is_empty() else "画卷槽 %d" % (i + 1),
+				"tiles": st.board.size(),
+				"harmony": st.harmony,
+				"season_id": st.season_id,
+			})
+	return out
+
+
+func load_session(is_zen: bool, slot_idx: int = 0) -> VillageState:
+	if is_zen:
+		_migrate_legacy_zen_if_needed()
+	var path := _zen_slot_path(slot_idx) if is_zen else RESUME_PATH
 	if not FileAccess.file_exists(path):
 		return null
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -139,6 +192,8 @@ func load_session(is_zen: bool) -> VillageState:
 		return null
 	var st := VillageState.new()
 	st.from_dict(parsed as Dictionary)
+	if is_zen:
+		st.zen_slot = clampi(slot_idx, 0, ZEN_SLOT_COUNT - 1)
 	return st
 
 
@@ -147,9 +202,18 @@ func clear_chapter_resume() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(RESUME_PATH))
 
 
-func clear_zen_save() -> void:
-	if FileAccess.file_exists(ZEN_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(ZEN_PATH))
+func clear_zen_save(slot_idx: int = -1) -> void:
+	if slot_idx >= 0:
+		var p := _zen_slot_path(slot_idx)
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+		return
+	for i in range(ZEN_SLOT_COUNT):
+		var p := _zen_slot_path(i)
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	if FileAccess.file_exists(LEGACY_ZEN_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(LEGACY_ZEN_PATH))
 
 
 func is_tutorial_seen() -> bool:

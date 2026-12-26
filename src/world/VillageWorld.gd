@@ -191,10 +191,16 @@ func apply_mood(mood_id: String) -> void:
 		return
 	if _state != null:
 		_state.mood_id = mood_id
+	var base_tint := Color(mdef["tint"])
+	var season_id := _state.season_id if _state != null else "spring"
+	var sdef := GameData.get_season(season_id)
+	var season_tint := Color(sdef.get("tint", Color.WHITE))
+	var blended := Color(base_tint.r * season_tint.r, base_tint.g * season_tint.g, base_tint.b * season_tint.b, 1.0)
 	var tw := create_tween()
-	tw.tween_property(_canvas_mod, "color", Color(mdef["tint"]), 0.45)
+	tw.tween_property(_canvas_mod, "color", blended, 0.45)
 	_update_lanterns()
 	if _state != null:
+		_villagers.set_season(season_id)
 		_villagers.sync_with_state(_state, mood_id)
 	mood_applied.emit(mood_id)
 

@@ -13,6 +13,7 @@ var _menu: MainMenu
 var _chapters: ChapterSelectScreen
 var _almanac: AlmanacScreen
 var _guide: GameplayGuideModal
+var _wish_modal: WishLetterModal
 var _active_tile_id: String = ""
 var _active_mode: String = "hand" # "hand" | "wonder"
 var _active_hand_idx: int = 0
@@ -38,7 +39,8 @@ func _instantiate_menus() -> void:
 	_chapters = ChapterSelectScreen.new()
 	_almanac = AlmanacScreen.new()
 	_guide = GameplayGuideModal.new()
-	for w in [_menu, _chapters, _almanac, _guide]:
+	_wish_modal = WishLetterModal.new()
+	for w in [_menu, _chapters, _almanac, _guide, _wish_modal]:
 		ui_layer.add_child(w)
 
 
@@ -70,15 +72,18 @@ func _connect_signals() -> void:
 	hud.recenter_requested.connect(func(): world.recenter_camera())
 	hud.zoom_requested.connect(func(f: float): world.zoom_by(f))
 	hud.mood_cycle_requested.connect(_on_cycle_mood)
+	hud.season_cycle_requested.connect(_on_cycle_season)
+	hud.wish_letter_requested.connect(_on_open_wish_letter)
 	hud.next_chapter_requested.connect(_start_chapter)
 	hud.restart_chapter_requested.connect(_on_restart_session)
 	hud.exit_menu_requested.connect(_on_exit_to_menu)
 	hud.guide_requested.connect(func(): _guide.open(0))
 	hud.tutorial_replay_requested.connect(func(): hud.start_tutorial())
 	hud.snapshot_requested.connect(_on_snapshot_requested)
+	_wish_modal.claim_requested.connect(_on_claim_wish)
 
 	world.input_blocked = func() -> bool:
-		return hud.is_modal_open() or _guide.visible
+		return hud.is_modal_open() or _guide.visible or _wish_modal.visible
 	world.slot_previewed.connect(_on_slot_previewed)
 	world.slot_confirmed.connect(_on_slot_confirmed)
 	world.mood_applied.connect(_on_mood_applied)
@@ -106,6 +111,7 @@ func _show_menu() -> void:
 	_chapters.visible = false
 	_almanac.visible = false
 	_guide.visible = false
+	_wish_modal.visible = false
 	_menu.refresh_ui()
 	_menu.visible = true
 	_on_mood_applied("afternoon")
@@ -126,13 +132,13 @@ func _on_resume_chapter() -> void:
 	_enter_world()
 
 
-func _on_open_zen() -> void:
-	var loaded := SaveManager.load_session(true)
+func _on_open_zen(slot_idx: int = 0) -> void:
+	var loaded := SaveManager.load_session(true, slot_idx)
 	if loaded != null:
 		_state = loaded
 	else:
 		_state = VillageState.new()
-		_state.start_zen("afternoon")
+		_state.start_zen("afternoon", "spring", slot_idx, "桃源画卷 %d" % (slot_idx + 1))
 	_enter_world()
 
 
@@ -141,6 +147,7 @@ func _enter_world() -> void:
 	_chapters.visible = false
 	_almanac.visible = false
 	_guide.visible = false
+	_wish_modal.visible = false
 	world.visible = true
 	hud.visible = true
 
@@ -152,6 +159,8 @@ func _enter_world() -> void:
 	_active_tile_id = _state.hand[0] if not _state.hand.is_empty() else "tile_meadow"
 
 	world.bind_state(_state)
+	world.set_season_visual(_state.season_id)
+	AudioManager.set_season_ambient(_state.season_id)
 	world.set_active_placement(_active_tile_id, _active_rot)
 	hud.bind_state(_state)
 	if not SaveManager.is_tutorial_seen():
@@ -307,18 +316,55 @@ func _on_cycle_mood() -> void:
 	hud.refresh_all()
 
 
+func _on_cycle_season() -> void:
+	if _state == null:
+		return
+	var ids := ["spring", "summer", "autumn", "winter"]
+	var cur_i := ids.find(_state.season_id)
+	var next_id := String(ids[(cur_i + 1) % ids.size()])
+	_state.season_id = next_id
+	EventBus.sfx_requested.emit("sfx_season_shift_chime", 0.02)
+	world.set_season_visual(next_id)
+	world.apply_mood(_state.mood_id)
+	AudioManager.set_season_ambient(next_id)
+	_on_mood_applied(_state.mood_id)
+	SaveManager.save_session(_state)
+	hud.refresh_all()
+
+
+func _on_open_wish_letter() -> void:
+	if _state == null or _state.active_wish.is_empty():
+		return
+	_wish_modal.open_wish(_state.active_wish)
+
+
+func _on_claim_wish() -> void:
+	if _state == null:
+		return
+	var reward := _state.claim_active_wish()
+	if not reward.is_empty():
+		SaveManager.record_wish_fulfilled()
+		SaveManager.save_session(_state)
+		hud.show_toast("收到回礼：%s" % WishEngine.format_reward_text(reward))
+		hud.refresh_all()
+
+
 func _on_mood_applied(mood_id: String) -> void:
 	var mdef := GameData.get_mood(mood_id)
 	if sky_rect != null and not mdef.is_empty():
+		var base_sky := Color(mdef["sky_top"])
+		var sdef := GameData.get_season(_state.season_id if _state != null else "spring")
+		var st := Color(sdef.get("sky_tint", Color.WHITE))
+		var blended := Color(base_sky.r * st.r, base_sky.g * st.g, base_sky.b * st.b, 1.0)
 		var tw := create_tween()
-		tw.tween_property(sky_rect, "color", Color(mdef["sky_top"]), 0.45)
+		tw.tween_property(sky_rect, "color", blended, 0.45)
 
 
 func _on_restart_session() -> void:
 	if _state == null:
 		return
 	if _state.mode == "zen":
-		_state.start_zen(_state.mood_id)
+		_state.start_zen(_state.mood_id, _state.season_id, _state.zen_slot, _state.zen_title)
 	else:
 		_state.start_chapter(_state.chapter_id)
 	_enter_world()

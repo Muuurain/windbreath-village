@@ -1,5 +1,6 @@
 param(
     [switch]$ExportAndroid = $false,
+    [switch]$ExportAndroidRelease = $false,
     [switch]$ExportWindows = $false
 )
 
@@ -18,6 +19,23 @@ if ($ExportAndroid) {
     & $Godot --headless --path $Proj --export-debug "Android" "$Proj\build\windbreath_village_debug.apk"
     if ($LASTEXITCODE -ne 0) {
         throw "Android export failed with exit code $LASTEXITCODE"
+    }
+}
+
+if ($ExportAndroidRelease) {
+    Write-Host "`n=== 2b. Exporting Signed Android Release APK ===" -ForegroundColor Cyan
+    $ksPath = $env:GODOT_ANDROID_KEYSTORE_RELEASE_PATH
+    $ksUser = $env:GODOT_ANDROID_KEYSTORE_RELEASE_USER
+    $ksPass = $env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
+    if ([string]::IsNullOrWhiteSpace($ksPath) -or [string]::IsNullOrWhiteSpace($ksUser) -or [string]::IsNullOrWhiteSpace($ksPass)) {
+        throw "Missing env vars: GODOT_ANDROID_KEYSTORE_RELEASE_PATH / USER / PASSWORD. Do NOT commit keystores or passwords to Git."
+    }
+    if (-not (Test-Path $ksPath)) {
+        throw "Release keystore not found at: $ksPath"
+    }
+    & $Godot --headless --path $Proj --export-release "Android" "$Proj\build\windbreath_village_release.apk"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Android release export failed with exit code $LASTEXITCODE"
     }
 }
 

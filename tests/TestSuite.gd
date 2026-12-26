@@ -37,12 +37,23 @@ func _run_all() -> void:
 
 
 func _test_catalog_and_assets() -> void:
-	_assert(GameData.tiles.size() == 10, "10 core hex tiles loaded")
-	_assert(GameData.wonders.size() == 5, "5 craftable Wonder landmarks loaded")
+	_assert(GameData.tiles.size() == 12, "12 core hex tiles loaded (incl. orchard & lotus stream)")
+	_assert(GameData.wonders.size() == 6, "6 craftable Wonder landmarks loaded (incl. pavilion)")
 	_assert(GameData.residents.size() == 6, "6 cozy residents loaded")
 	_assert(GameData.chapters.size() == 6, "6 themed chapters loaded")
-	_assert(GameData.postcards.size() == 4, "4 illustrated postcards loaded")
+	_assert(GameData.postcards.size() == 6, "6 unique illustrated postcards loaded (1 per chapter)")
 	_assert(GameData.moods.size() == 4, "4 ambient moods loaded")
+	_assert(GameData.seasons.size() == 4, "4 seasonal themes loaded")
+	_assert(ResourceLoader.exists("res://assets/art/ui/adaptive_fg_432.png"), "Android adaptive foreground 432 exists")
+	_assert(ResourceLoader.exists("res://assets/art/ui/adaptive_bg_432.png"), "Android adaptive background 432 exists")
+	_assert(ResourceLoader.exists("res://assets/art/ui/adaptive_mono_432.png"), "Android adaptive monochrome 432 exists")
+	_assert(FileAccess.file_exists("res://assets/art/ui/windbreath.ico"), "Windows multi-size .ico exists")
+	# Ensure every chapter points to a distinct postcard
+	var seen_pcs := {}
+	for ch in GameData.chapters:
+		var pc_id := String(ch.get("postcard_id", ""))
+		_assert(not seen_pcs.has(pc_id), "Chapter %s has unique postcard %s" % [ch["id"], pc_id])
+		seen_pcs[pc_id] = true
 
 	for t in GameData.tiles + GameData.wonders:
 		var base_p := String(t.get("base_tex", ""))
@@ -185,11 +196,36 @@ func _test_chapter_completion_and_persistence() -> void:
 	SaveManager.clear_chapter_resume()
 
 	var zen := VillageState.new()
-	zen.start_zen("night")
+	zen.start_zen("night", "winter", 1, "雪夜茶谷")
 	SaveManager.save_session(zen)
-	var loaded_zen := SaveManager.load_session(true)
-	_assert(loaded_zen != null and loaded_zen.mode == "zen" and loaded_zen.mood_id == "night", "Zen village mode & mood persisted cleanly")
+	var loaded_zen := SaveManager.load_session(true, 1)
+	_assert(loaded_zen != null and loaded_zen.mode == "zen" and loaded_zen.mood_id == "night" and loaded_zen.season_id == "winter" and loaded_zen.zen_title == "雪夜茶谷", "Zen slot 1 mood/season/title persisted cleanly")
+	var slots := SaveManager.list_zen_slots()
+	_assert(slots.size() == 3 and bool(slots[1]["exists"]), "3 Zen save slots listed properly")
+	SaveManager.clear_zen_save(1)
+
+	# Verify legacy zen save migration to slot 0
 	SaveManager.clear_zen_save()
+	var legacy_f := FileAccess.open(SaveManager.LEGACY_ZEN_PATH, FileAccess.WRITE)
+	if legacy_f != null:
+		legacy_f.store_string(JSON.stringify(zen.to_dict()))
+		legacy_f.close()
+	var migrated := SaveManager.load_session(true, 0)
+	_assert(migrated != null and migrated.season_id == "winter", "Legacy Zen save migrates losslessly to slot 0")
+	SaveManager.clear_zen_save()
+
+	# Verify WishEngine gentle wish creation, progress & reward claiming
+	var wish_st := VillageState.new()
+	wish_st.start_zen("afternoon", "autumn", 0, "秋风谷")
+	wish_st.tiles_placed_session = WishEngine.WISH_INTERVAL
+	wish_st._update_wish_progress(true)
+	_assert(not wish_st.active_wish.is_empty(), "WishEngine spawns gentle wish letter after interval")
+	var cur_metric := String(wish_st.active_wish["metric"])
+	wish_st.metrics[cur_metric] = int(wish_st.active_wish["baseline"]) + int(wish_st.active_wish["target_delta"])
+	wish_st._update_wish_progress(false)
+	_assert(bool(wish_st.active_wish.get("done", false)), "WishEngine marks wish done when target delta met")
+	var rw := wish_st.claim_active_wish()
+	_assert(not rw.is_empty() and wish_st.active_wish.is_empty(), "Claiming wish grants reward and clears active slot")
 
 	var orig_tut := SaveManager.is_tutorial_seen()
 	SaveManager.set_tutorial_seen(false)
@@ -334,15 +370,27 @@ func _test_full_ui_and_touch_scroll() -> void:
 	var disconnected_route := VillagerManager.find_graph_path(path_edges, Vector2i(0, 0), Vector2i(9, 9))
 	_assert(disconnected_route.is_empty(), "BFS pathfinding returns empty for unreachable goal")
 
-	if not inst._state.unlocked_residents.is_empty():
-		var rid := inst._state.unlocked_residents[0]
-		inst.world._villagers.sync_with_state(inst._state, inst._state.mood_id)
-		var pos_map := inst.world._villagers.get_actor_positions()
-		if pos_map.has(rid):
-			var tap1 := inst.world._villagers.try_tap_resident(Vector2(pos_map[rid]) + Vector2(0, -18))
-			_assert(not tap1.is_empty() and int(tap1["gift_amt"]) == 1, "First tap on resident shows quote & grants gift")
-			var tap2 := inst.world._villagers.try_tap_resident(Vector2(pos_map[rid]) + Vector2(0, -18))
-			_assert(not tap2.is_empty() and int(tap2["gift_amt"]) == 0, "Immediate second tap respects gift cooldown")
+	# Guarantee a resident exists so tap bubble & gift cooldown assertions ALWAYS run
+	if not inst._state.unlocked_residents.has("res_villager_basket"):
+		inst._state.unlocked_residents.append("res_villager_basket")
+	inst.world._villagers.sync_with_state(inst._state, inst._state.mood_id)
+	var pos_map := inst.world._villagers.get_actor_positions()
+	_assert(pos_map.has("res_villager_basket"), "Resident actor spawns cleanly for tap test")
+	if pos_map.has("res_villager_basket"):
+		var tap1 := inst.world._villagers.try_tap_resident(Vector2(pos_map["res_villager_basket"]) + Vector2(0, -18))
+		_assert(not tap1.is_empty() and int(tap1["gift_amt"]) == 1, "First tap on resident shows quote & grants gift")
+		var tap2 := inst.world._villagers.try_tap_resident(Vector2(pos_map["res_villager_basket"]) + Vector2(0, -18))
+		_assert(not tap2.is_empty() and int(tap2["gift_amt"]) == 0, "Immediate second tap respects gift cooldown")
+
+	# Verify season button cycles cleanly
+	var season_btn := inst.hud.find_child("SeasonButton", true, false) as Button
+	_assert(season_btn != null, "GameHud exposes SeasonButton")
+	inst._on_cycle_season()
+	_assert(inst._state.season_id == "summer", "Season cycles cleanly from spring -> summer")
+	inst._on_cycle_season()
+	_assert(inst._state.season_id == "autumn", "Season cycles cleanly from summer -> autumn")
+	inst._on_cycle_season()
+	_assert(inst._state.season_id == "winter", "Season cycles cleanly from autumn -> winter")
 
 	var focus_btn := inst.hud.find_child("FocusTimerButton", true, false) as Button
 	var snap_btn := inst.hud.find_child("SnapshotButton", true, false) as Button

@@ -5,6 +5,12 @@ extends RefCounted
 var mode: String = "chapter" # "chapter" | "zen"
 var chapter_id: String = "ch_01"
 var mood_id: String = "afternoon"
+var season_id: String = "spring"
+var zen_slot: int = 0
+var zen_title: String = "桃源画卷"
+var tiles_placed_session: int = 0
+var last_wish_tile_count: int = 0
+var active_wish: Dictionary = {}
 
 ## "q,r" -> {"q": int, "r": int, "id": String, "rot": int, "synergies": Array}
 var board: Dictionary = {}
@@ -27,6 +33,10 @@ func start_chapter(p_chapter_id: String) -> void:
 	chapter_id = p_chapter_id
 	var ch := GameData.get_chapter(chapter_id)
 	mood_id = String(ch.get("default_mood", "afternoon"))
+	season_id = "spring"
+	tiles_placed_session = 0
+	last_wish_tile_count = 0
+	active_wish.clear()
 	board.clear()
 	resources = {"grain": 4, "tea": 3, "bamboo": 3}
 	hand.clear()
@@ -50,10 +60,16 @@ func start_chapter(p_chapter_id: String) -> void:
 	recalculate(false)
 
 
-func start_zen(p_mood: String = "afternoon") -> void:
+func start_zen(p_mood: String = "afternoon", p_season: String = "spring", p_slot: int = 0, p_title: String = "桃源画卷") -> void:
 	mode = "zen"
 	chapter_id = ""
 	mood_id = p_mood
+	season_id = p_season
+	zen_slot = clampi(p_slot, 0, 2)
+	zen_title = p_title
+	tiles_placed_session = 0
+	last_wish_tile_count = 0
+	active_wish.clear()
 	board.clear()
 	resources = {"grain": 10, "tea": 10, "bamboo": 10}
 	hand.clear()
@@ -120,7 +136,9 @@ func place_hand_tile(hand_idx: int, q: int, r: int, rot: int) -> Dictionary:
 	_refill_hand()
 
 	var gained := _grant_placement_yield(tid, preview)
+	tiles_placed_session += 1
 	var unlocked_new := recalculate(true)
+	_update_wish_progress(true)
 	EventBus.tile_placed.emit(q, r, tid)
 	EventBus.village_updated.emit()
 
@@ -155,7 +173,9 @@ func craft_wonder(wonder_id: String, q: int, r: int, rot: int) -> Dictionary:
 	}
 
 	var gained := _grant_placement_yield(wonder_id, preview)
+	tiles_placed_session += 1
 	var unlocked_new := recalculate(true)
+	_update_wish_progress(true)
 	EventBus.tile_placed.emit(q, r, wonder_id)
 	EventBus.village_updated.emit()
 
@@ -258,11 +278,41 @@ func recalculate(notify: bool = true) -> Array[String]:
 	return newly_unlocked
 
 
+func _update_wish_progress(allow_spawn: bool) -> void:
+	if not active_wish.is_empty():
+		active_wish = WishEngine.refresh_wish(active_wish, metrics)
+		return
+	if not allow_spawn:
+		return
+	if mode == "zen" or chapter_cleared:
+		if tiles_placed_session - last_wish_tile_count >= WishEngine.WISH_INTERVAL:
+			active_wish = WishEngine.maybe_create_wish(metrics, unlocked_residents, tiles_placed_session)
+			last_wish_tile_count = tiles_placed_session
+
+
+func claim_active_wish() -> Dictionary:
+	if active_wish.is_empty() or not bool(active_wish.get("done", false)):
+		return {}
+	var reward: Dictionary = (active_wish.get("reward", {}) as Dictionary).duplicate(true)
+	for rk in reward.keys():
+		resources[rk] = mini(999, int(resources.get(rk, 0)) + int(reward[rk]))
+	active_wish.clear()
+	last_wish_tile_count = tiles_placed_session
+	EventBus.village_updated.emit()
+	return reward
+
+
 func to_dict(include_undo: bool = true) -> Dictionary:
 	var d := {
 		"mode": mode,
 		"chapter_id": chapter_id,
 		"mood_id": mood_id,
+		"season_id": season_id,
+		"zen_slot": zen_slot,
+		"zen_title": zen_title,
+		"tiles_placed_session": tiles_placed_session,
+		"last_wish_tile_count": last_wish_tile_count,
+		"active_wish": active_wish.duplicate(true),
 		"board": board.duplicate(true),
 		"resources": resources.duplicate(true),
 		"hand": hand.duplicate(),
@@ -279,6 +329,12 @@ func from_dict(d: Dictionary) -> void:
 	mode = String(d.get("mode", "chapter"))
 	chapter_id = String(d.get("chapter_id", "ch_01"))
 	mood_id = String(d.get("mood_id", "afternoon"))
+	season_id = String(d.get("season_id", "spring"))
+	zen_slot = clampi(int(d.get("zen_slot", 0)), 0, 2)
+	zen_title = String(d.get("zen_title", "桃源画卷"))
+	tiles_placed_session = int(d.get("tiles_placed_session", 0))
+	last_wish_tile_count = int(d.get("last_wish_tile_count", 0))
+	active_wish = (d.get("active_wish", {}) as Dictionary).duplicate(true)
 	board = (d.get("board", {}) as Dictionary).duplicate(true)
 	resources = (d.get("resources", {"grain": 4, "tea": 3, "bamboo": 3}) as Dictionary).duplicate(true)
 
@@ -295,3 +351,4 @@ func from_dict(d: Dictionary) -> void:
 	elapsed_seconds = float(d.get("elapsed_seconds", 0.0))
 	undo_snapshot = (d.get("undo_snapshot", {}) as Dictionary).duplicate(true)
 	recalculate(false)
+	_update_wish_progress(false)

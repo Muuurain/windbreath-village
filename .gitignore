@@ -36,3 +36,9 @@ venv/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Release signing credentials & local snapshots (NEVER commit secrets)
+*.keystore
+*.jks
+*.p12
+snapshots/

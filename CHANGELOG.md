@@ -5,6 +5,18 @@ All notable changes to **Windbreath Village (风息村落物语)** will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-27
+
+### Added
+- **卡池与美术全量扩充**：
+  - 新增 2 类基础地块：**山坡果林 (`tile_orchard`)** 与 **曲溪荷湾 (`tile_lotus_stream`)**（基础地块 10 → 12）；
+  - 新增 1 座风物奇观：**望月凉亭 (`wonder_pavilion`)**（奇观 5 → 6，兼计宜居风景宅与美化邻舍）；
+  - 补齐 2 张专属手绘明信片：**《萤火茶寮》(pc_05)** 与 **《万象桃源》(pc_06)**，实现 **6 章节 × 6 专属明信片**一一对应；
+  - 新增 **四季正交叠加系统**（春樱 / 夏荷 / 秋枫 / 冬雪），独立于昼夜光影叠加色偏、粒子形状与季节环境音钩子。
+- **山间来信（村落心愿，`WishEngine.gd` / `WishLetterModal.gd`）**：无尽禅意模式与通关自由续玩下每铺 5 块温和触发一封居民手写信，达成后可收下资源回礼（零倒计时、无失败惩罚）。
+- **无尽模式 3 槽位画卷存档**：支持新建/切换/二次确认清空 3 个独立村落，启动时无损自动迁移旧版 `windbreath_zen_village.json` 至槽位 0。
+- **Android Adaptive Icon 与 Windows 图标**：新增 `432×432` 前景/背景/单色自适应图标与多尺寸 `windbreath.ico`，并在 `tools/verify_project.ps1` 增加 `-ExportAndroidRelease` 环境变量签名导出入口。
+
 ## [1.5.0] - 2026-12-27
 
 ### Added

@@ -5,7 +5,7 @@ extends Control
 
 signal resume_chapter_requested()
 signal open_chapters_requested()
-signal open_zen_requested()
+signal open_zen_requested(slot_idx: int)
 signal open_almanac_requested()
 signal open_guide_requested()
 
@@ -13,6 +13,9 @@ var _progress_lbl: Label
 var _resume_btn: Button
 var _zen_btn: Button
 var _settings_panel: PanelContainer
+var _zen_backdrop: ColorRect
+var _zen_modal: PanelContainer
+var _zen_slots_box: VBoxContainer
 
 
 func _ready() -> void:
@@ -170,11 +173,11 @@ func _build_ui() -> void:
 	v.add_child(ch_btn)
 
 	_zen_btn = Button.new()
-	_zen_btn.text = "无尽禅意造景 (自由建造画卷)"
+	_zen_btn.text = "无尽禅意造景 (3 槽画卷)"
 	UiStyles.style_button(_zen_btn, UiStyles.COL_BROOK, true, 62.0)
 	_zen_btn.pressed.connect(func():
 		EventBus.sfx_requested.emit("sfx_ui_click", 0.0)
-		open_zen_requested.emit()
+		_open_zen_slots_modal()
 	)
 	v.add_child(_zen_btn)
 
@@ -207,6 +210,124 @@ func _build_ui() -> void:
 	bot_row.add_child(alm_btn)
 
 	_build_settings_modal()
+	_build_zen_slots_modal()
+
+
+func _build_zen_slots_modal() -> void:
+	_zen_backdrop = ColorRect.new()
+	_zen_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_zen_backdrop.color = Color(0.08, 0.11, 0.09, 0.56)
+	_zen_backdrop.visible = false
+	add_child(_zen_backdrop)
+
+	_zen_modal = PanelContainer.new()
+	_zen_modal.set_anchors_preset(Control.PRESET_CENTER)
+	_zen_modal.offset_left = -290
+	_zen_modal.offset_right = 290
+	_zen_modal.offset_top = -280
+	_zen_modal.offset_bottom = 280
+	_zen_modal.add_theme_stylebox_override("panel", UiStyles.make_panel_style(UiStyles.COL_PANEL, UiStyles.COL_BROOK, 20, 3))
+	_zen_backdrop.add_child(_zen_modal)
+
+	var zv := VBoxContainer.new()
+	zv.add_theme_constant_override("separation", 10)
+	_zen_modal.add_child(zv)
+
+	var t := Label.new()
+	t.text = "无尽禅意造景 · 3 槽位画卷"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 22)
+	t.add_theme_color_override("font_color", UiStyles.COL_BROOK)
+	zv.add_child(t)
+
+	var scroll := TouchScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UiStyles.style_scroll(scroll)
+	zv.add_child(scroll)
+
+	_zen_slots_box = VBoxContainer.new()
+	_zen_slots_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_zen_slots_box.add_theme_constant_override("separation", 10)
+	scroll.add_child(_zen_slots_box)
+
+	var close_btn := Button.new()
+	close_btn.text = "返回"
+	UiStyles.style_button(close_btn, UiStyles.COL_WOOD, false, 48.0)
+	close_btn.pressed.connect(func():
+		EventBus.sfx_requested.emit("sfx_ui_click", 0.0)
+		_zen_backdrop.visible = false
+	)
+	zv.add_child(close_btn)
+
+
+func _open_zen_slots_modal() -> void:
+	for c in _zen_slots_box.get_children():
+		c.queue_free()
+	var slots := SaveManager.list_zen_slots()
+	for info in slots:
+		var idx := int(info["slot"])
+		var exists := bool(info["exists"])
+		var card := PanelContainer.new()
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
+		card.add_theme_stylebox_override("panel", UiStyles.make_panel_style(UiStyles.COL_CARD, UiStyles.COL_SAGE if exists else UiStyles.COL_BORDER, 14, 2))
+		_zen_slots_box.add_child(card)
+
+		var cv := VBoxContainer.new()
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_theme_constant_override("separation", 6)
+		card.add_child(cv)
+
+		var nl := Label.new()
+		nl.text = String(info["title"]) + ("" if exists else "（空画卷）")
+		nl.add_theme_font_size_override("font_size", 18)
+		nl.add_theme_color_override("font_color", UiStyles.COL_SAGE if exists else UiStyles.COL_TEXT_DIM)
+		cv.add_child(nl)
+
+		var dl := Label.new()
+		if exists:
+			var sname := String(GameData.get_season(String(info["season_id"])).get("name", "春樱"))
+			dl.text = "地块 %d · 和煦度 %d · 季节：%s" % [int(info["tiles"]), int(info["harmony"]), sname]
+		else:
+			dl.text = "开启一片崭新的自由田园村落，实时自动保存。"
+		dl.add_theme_font_size_override("font_size", 13)
+		dl.add_theme_color_override("font_color", UiStyles.COL_TEXT_DIM)
+		cv.add_child(dl)
+
+		var bh := HBoxContainer.new()
+		bh.add_theme_constant_override("separation", 8)
+		cv.add_child(bh)
+
+		var go_btn := Button.new()
+		go_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		go_btn.text = "继续此画卷" if exists else "新建画卷"
+		UiStyles.style_button(go_btn, UiStyles.COL_SAGE if exists else UiStyles.COL_BROOK, true, 42.0)
+		go_btn.add_theme_font_size_override("font_size", 15)
+		go_btn.pressed.connect(func():
+			EventBus.sfx_requested.emit("sfx_ui_click", 0.0)
+			_zen_backdrop.visible = false
+			open_zen_requested.emit(idx)
+		)
+		bh.add_child(go_btn)
+
+		if exists:
+			var rst_btn := Button.new()
+			rst_btn.text = "清空"
+			rst_btn.custom_minimum_size = Vector2(78, 42)
+			UiStyles.style_button(rst_btn, UiStyles.COL_TERRA, false, 42.0)
+			rst_btn.add_theme_font_size_override("font_size", 14)
+			rst_btn.pressed.connect(func():
+				if rst_btn.text == "清空":
+					rst_btn.text = "确认?"
+					return
+				SaveManager.clear_zen_save(idx)
+				EventBus.sfx_requested.emit("sfx_ui_click", 0.0)
+				_open_zen_slots_modal()
+				refresh_ui()
+			)
+			bh.add_child(rst_btn)
+
+	_zen_backdrop.visible = true
+	UiStyles.animate_pop_in(_zen_modal)
 
 
 func _build_settings_modal() -> void:
@@ -279,7 +400,14 @@ func refresh_ui() -> void:
 	var done_chs: int = (SaveManager.meta_data.get("completed_chapters", []) as Array).size()
 	var pcs: int = (SaveManager.meta_data.get("unlocked_postcards", []) as Array).size()
 	var res: int = (SaveManager.meta_data.get("unlocked_residents", []) as Array).size()
-	_progress_lbl.text = "通关 %d/6 章  ·  明信片 %d/4  ·  居民 %d/6" % [done_chs, pcs, res]
+	_progress_lbl.text = "通关 %d/%d 章  ·  明信片 %d/%d  ·  居民 %d/%d" % [
+		done_chs,
+		GameData.chapters.size(),
+		pcs,
+		GameData.postcards.size(),
+		res,
+		GameData.residents.size(),
+	]
 
 	_resume_btn.visible = SaveManager.has_chapter_resume()
 	if _resume_btn.visible:
@@ -290,4 +418,4 @@ func refresh_ui() -> void:
 		else:
 			_resume_btn.visible = false
 
-	_zen_btn.text = "继续禅意造景画卷" if SaveManager.has_zen_save() else "无尽禅意造景 (自由建造画卷)"
+	_zen_btn.text = "无尽禅意造景 (3 槽画卷 · 继续/新建)" if SaveManager.has_zen_save() else "无尽禅意造景 (3 槽自由画卷)"

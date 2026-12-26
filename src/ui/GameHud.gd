@@ -13,6 +13,8 @@ signal undo_requested()
 signal recenter_requested()
 signal zoom_requested(factor: float)
 signal mood_cycle_requested()
+signal season_cycle_requested()
+signal wish_letter_requested()
 signal next_chapter_requested(next_ch_id: String)
 signal restart_chapter_requested()
 signal exit_menu_requested()
@@ -40,6 +42,8 @@ var _focus_btn: Button
 var _restore_btn: Button
 var _title_lbl: Label
 var _mood_btn: Button
+var _season_btn: Button
+var _wish_btn: Button
 var _grain_lbl: Label
 var _tea_lbl: Label
 var _bamboo_lbl: Label
@@ -181,9 +185,33 @@ func _build_ui() -> void:
 	)
 	r1.add_child(guide_btn)
 
+	_wish_btn = Button.new()
+	_wish_btn.name = "WishLetterButton"
+	_wish_btn.text = "来信"
+	_wish_btn.custom_minimum_size = Vector2(58, 40)
+	_wish_btn.visible = false
+	UiStyles.style_button(_wish_btn, UiStyles.COL_TERRA, true, 40.0)
+	_wish_btn.add_theme_font_size_override("font_size", 14)
+	_wish_btn.pressed.connect(func():
+		EventBus.sfx_requested.emit("sfx_ui_click", 0.0)
+		wish_letter_requested.emit()
+	)
+	r1.add_child(_wish_btn)
+
+	_season_btn = Button.new()
+	_season_btn.name = "SeasonButton"
+	_season_btn.text = "春樱"
+	_season_btn.custom_minimum_size = Vector2(60, 40)
+	UiStyles.style_button(_season_btn, UiStyles.COL_SAGE, false, 40.0)
+	_season_btn.add_theme_font_size_override("font_size", 14)
+	_season_btn.pressed.connect(func():
+		season_cycle_requested.emit()
+	)
+	r1.add_child(_season_btn)
+
 	_mood_btn = Button.new()
 	_mood_btn.text = "午后暖阳"
-	_mood_btn.custom_minimum_size = Vector2(92, 40)
+	_mood_btn.custom_minimum_size = Vector2(88, 40)
 	UiStyles.style_button(_mood_btn, UiStyles.COL_GOLD, false, 40.0)
 	_mood_btn.add_theme_font_size_override("font_size", 14)
 	_mood_btn.pressed.connect(func():
@@ -651,7 +679,7 @@ func refresh_all() -> void:
 	if _state == null:
 		return
 	if _state.mode == "zen":
-		_title_lbl.text = "禅意造景"
+		_title_lbl.text = _state.zen_title if not _state.zen_title.is_empty() else "禅意造景"
 		_goals_panel.visible = false
 	else:
 		var cname := String(GameData.get_chapter(_state.chapter_id).get("name", "村落"))
@@ -664,6 +692,13 @@ func refresh_all() -> void:
 		_goals_lbl.text = "\n".join(lines)
 
 	_mood_btn.text = String(GameData.get_mood(_state.mood_id).get("name", "午后暖阳"))
+	if _season_btn != null:
+		_season_btn.text = String(GameData.get_season(_state.season_id).get("name", "春樱"))
+	if _wish_btn != null:
+		var has_wish := not _state.active_wish.is_empty()
+		_wish_btn.visible = has_wish
+		if has_wish:
+			_wish_btn.text = "领礼!" if bool(_state.active_wish.get("done", false)) else "来信"
 	_grain_lbl.text = str(int(_state.resources.get("grain", 0)))
 	_tea_lbl.text = str(int(_state.resources.get("tea", 0)))
 	_bamboo_lbl.text = str(int(_state.resources.get("bamboo", 0)))

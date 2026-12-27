@@ -10,6 +10,8 @@ var tile_id: String = ""
 var rot: int = 0
 var is_preview: bool = false
 
+const FX_FRAME_INTERVAL := 1.0 / 24.0 # Throttle ambient redraws to ~24 Hz for mobile battery
+
 var _base_sprite: Sprite2D
 var _channel_layer: _ChannelDrawer
 var _prop_sprite: Sprite2D
@@ -19,6 +21,8 @@ var _ambient_layer: _AmbientFxDrawer
 var _edges: Array[String] = []
 var _is_water: bool = false
 var _ripple_t: float = -1.0
+var _fx_accum: float = 0.0
+var _in_viewport: bool = true
 
 
 func setup(p_q: int, p_r: int, p_tile_id: String, p_rot: int, p_preview: bool = false) -> void:
@@ -136,6 +140,10 @@ func set_lantern_power(power: float) -> void:
 			(_lantern_glow.material as ShaderMaterial).set_shader_parameter("intensity", power)
 
 
+func set_in_viewport(visible_on_screen: bool) -> void:
+	_in_viewport = visible_on_screen
+
+
 func play_place_anim() -> void:
 	_ripple_t = 0.0
 	if _ambient_layer != null:
@@ -147,12 +155,21 @@ func play_place_anim() -> void:
 
 
 func _process(delta: float) -> void:
-	if is_preview or not is_visible_in_tree():
+	if is_preview or not is_visible_in_tree() or not _in_viewport:
 		return
-	if _channel_layer != null and _channel_layer.has_rivers():
-		_channel_layer.advance_phase(delta)
-	if _ambient_layer != null and _ambient_layer.needs_tick():
-		_ambient_layer.advance(delta)
+	var need_river := (_channel_layer != null and _channel_layer.has_rivers())
+	var need_fx := (_ambient_layer != null and _ambient_layer.needs_tick())
+	if not need_river and not need_fx:
+		return
+	_fx_accum += delta
+	if _fx_accum < FX_FRAME_INTERVAL:
+		return
+	var step := _fx_accum
+	_fx_accum = 0.0
+	if need_river:
+		_channel_layer.advance_phase(step)
+	if need_fx:
+		_ambient_layer.advance(step)
 
 
 class _ChannelDrawer extends Node2D:

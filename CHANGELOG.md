@@ -5,6 +5,18 @@ All notable changes to **Windbreath Village (风息村落物语)** will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-27
+
+### Added
+- **居民四季与萤火夏夜专属对话 + 漂浮爱心**：为全部 6 位居民新增春/夏/秋/冬与夜晚专属问候语，点击获赠小礼时气泡旁浮现红色爱心。
+- **山间来信扩展与回信收藏册**：心愿模板由 5 个扩展至 **10 个**（含 4 封四季限定来信与曲溪/果林/凉亭目标）；新增来信到达与达成的一次性柔和 toast 提醒，并在图鉴中新增「山间回信册」（保存最近 30 封）。
+- **无尽模式重命名、自动四季轮转与 3 步撤回栈**：3 槽画卷面板支持内联重命名与「每 12 块自动换季」开关；撤销升级为 **3 步撤销栈**（向下兼容旧档单字段 `undo_snapshot`）。
+- **图鉴村落手账、留影相册与指南补完**：`AlmanacScreen` 新增「村落手账」统计卡与 `user://snapshots/` 风景照相册（支持二次确认删除）；`GameplayGuideModal` 补充果林/荷湾/凉亭/温泉双六边形协同图解。
+
+### Changed
+- **移动端省电与渲染优化 (`HexTileNode.gd` / `VillageWorld.gd`)**：为视口外地块暂停微动态重绘，并将溪流高光、炊烟、温泉雾与水花刷新率节流至 ~24 Hz。
+- **清理淘汰的 11 条旧版合成音频**：移除 `bgm_pastoral_loop.ogg` 与 10 个旧 `sfx_*.ogg` 及其 `.import` 残留，全量使用 `v2.0.1` 已核验的 Text-to-Audio 交付音轨并加入负向回归断言。
+
 ## [2.0.1] - 2026-12-27
 
 ### Added

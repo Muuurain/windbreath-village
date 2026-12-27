@@ -88,6 +88,64 @@ func refresh_ui() -> void:
 
 	var unlocked_pcs: Array = SaveManager.meta_data.get("unlocked_postcards", [])
 	var unlocked_res: Array = SaveManager.meta_data.get("unlocked_residents", [])
+	var wish_hist: Array = SaveManager.meta_data.get("wish_history", [])
+
+	# Cozy village ledger summary card
+	_add_section_hdr("【村落手账】", UiStyles.COL_GOLD)
+	var stat_card := PanelContainer.new()
+	stat_card.mouse_filter = Control.MOUSE_FILTER_PASS
+	stat_card.add_theme_stylebox_override("panel", UiStyles.make_panel_style(UiStyles.COL_CARD, UiStyles.COL_GOLD, 14, 2))
+	_list_box.add_child(stat_card)
+	var stat_lbl := Label.new()
+	stat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stat_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stat_lbl.text = "累计铺设地块：%d 块   ·   无尽最高和煦度：%d\n已达成山间来信：%d 封   ·   已收藏明信片：%d / %d" % [
+		int(SaveManager.meta_data.get("total_tiles_placed", 0)),
+		int(SaveManager.meta_data.get("best_zen_harmony", 0)),
+		int(SaveManager.meta_data.get("wishes_fulfilled", 0)),
+		unlocked_pcs.size(),
+		GameData.postcards.size(),
+	]
+	stat_lbl.add_theme_font_size_override("font_size", 15)
+	stat_lbl.add_theme_color_override("font_color", UiStyles.COL_TEXT)
+	stat_card.add_child(stat_lbl)
+
+	# Snapshot album from user://snapshots/
+	_build_snapshot_album_section()
+
+	# Fulfilled Mountain Wish Letters collection
+	_add_section_hdr("【山间回信册】 (%d 封)" % wish_hist.size(), UiStyles.COL_BROOK)
+	if wish_hist.is_empty():
+		var empty_w := Label.new()
+		empty_w.text = "在无尽禅意造景或通关续玩中完成居民心愿后，回信会珍藏于此。"
+		empty_w.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_w.add_theme_font_size_override("font_size", 13)
+		empty_w.add_theme_color_override("font_color", UiStyles.COL_TEXT_DIM)
+		_list_box.add_child(empty_w)
+	else:
+		for item in wish_hist:
+			if not (item is Dictionary):
+				continue
+			var wc := PanelContainer.new()
+			wc.mouse_filter = Control.MOUSE_FILTER_PASS
+			wc.add_theme_stylebox_override("panel", UiStyles.make_panel_style(UiStyles.COL_CARD, UiStyles.COL_BROOK, 12, 1))
+			_list_box.add_child(wc)
+			var wv := VBoxContainer.new()
+			wv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			wv.add_theme_constant_override("separation", 4)
+			wc.add_child(wv)
+			var sname := String(GameData.get_season(String(item.get("season_id", "spring"))).get("name", "春樱"))
+			var wt := Label.new()
+			wt.text = "%s   [%s]" % [String(item.get("title", "山间来信")), sname]
+			wt.add_theme_font_size_override("font_size", 15)
+			wt.add_theme_color_override("font_color", UiStyles.COL_BROOK)
+			wv.add_child(wt)
+			var wb := Label.new()
+			wb.text = String(item.get("body", ""))
+			wb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			wb.add_theme_font_size_override("font_size", 13)
+			wb.add_theme_color_override("font_color", UiStyles.COL_TEXT_DIM)
+			wv.add_child(wb)
 
 	_add_section_hdr("【纪念明信片集】 (%d / %d)" % [unlocked_pcs.size(), GameData.postcards.size()], UiStyles.COL_TERRA)
 	for pc in GameData.postcards:
@@ -217,6 +275,82 @@ func refresh_ui() -> void:
 		dl.add_theme_font_size_override("font_size", 13)
 		dl.add_theme_color_override("font_color", UiStyles.COL_TEXT_DIM)
 		tv.add_child(dl)
+
+
+func _build_snapshot_album_section() -> void:
+	var dir_path := ProjectSettings.globalize_path("user://snapshots")
+	var files: Array[String] = []
+	if DirAccess.dir_exists_absolute(dir_path):
+		var d := DirAccess.open(dir_path)
+		if d != null:
+			d.list_dir_begin()
+			var fn := d.get_next()
+			while not fn.is_empty():
+				if not d.current_is_dir() and fn.to_lower().ends_with(".png"):
+					files.append(fn)
+				fn = d.get_next()
+			d.list_dir_end()
+	files.sort()
+	files.reverse()
+
+	_add_section_hdr("【村落留影相册】 (%d 张)" % files.size(), UiStyles.COL_SAGE)
+	if files.is_empty():
+		var tip := Label.new()
+		tip.text = "在村落右上角进入「赏景」并点击「留影」，拍摄的风景照会出现在这里。"
+		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tip.add_theme_font_size_override("font_size", 13)
+		tip.add_theme_color_override("font_color", UiStyles.COL_TEXT_DIM)
+		_list_box.add_child(tip)
+		return
+
+	var shown := mini(files.size(), 8)
+	for i in range(shown):
+		var fn := files[i]
+		var full_p := "%s/%s" % [dir_path, fn]
+		var img_data := Image.load_from_file(full_p)
+		if img_data == null or img_data.is_empty():
+			continue
+		var tex := ImageTexture.create_from_image(img_data)
+		var card := PanelContainer.new()
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
+		card.add_theme_stylebox_override("panel", UiStyles.make_panel_style(UiStyles.COL_CARD, UiStyles.COL_SAGE, 12, 1))
+		_list_box.add_child(card)
+		var h := HBoxContainer.new()
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_theme_constant_override("separation", 10)
+		card.add_child(h)
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.custom_minimum_size = Vector2(96, 136)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(tr)
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(tv)
+		var name_l := Label.new()
+		name_l.text = fn.get_basename().replace("village_", "留影 ")
+		name_l.add_theme_font_size_override("font_size", 14)
+		name_l.add_theme_color_override("font_color", UiStyles.COL_TEXT)
+		tv.add_child(name_l)
+		var del_btn := Button.new()
+		del_btn.text = "删除"
+		del_btn.custom_minimum_size = Vector2(84, 38)
+		UiStyles.style_button(del_btn, UiStyles.COL_TERRA, false, 38.0)
+		del_btn.add_theme_font_size_override("font_size", 13)
+		del_btn.pressed.connect(func():
+			if del_btn.text == "删除":
+				del_btn.text = "确认?"
+				return
+			if FileAccess.file_exists(full_p):
+				DirAccess.remove_absolute(full_p)
+			EventBus.sfx_requested.emit("sfx_ui_click", 0.0)
+			refresh_ui()
+		)
+		tv.add_child(del_btn)
 
 
 func _add_section_hdr(txt: String, col: Color) -> void:

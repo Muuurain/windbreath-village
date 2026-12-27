@@ -2,15 +2,21 @@ class_name VillageState
 extends RefCounted
 ## Complete mutable state of an active village session (chapter or zen sandbox).
 
+const MAX_UNDO_STEPS := 3
+const AUTO_SEASON_INTERVAL := 12
+
 var mode: String = "chapter" # "chapter" | "zen"
 var chapter_id: String = "ch_01"
 var mood_id: String = "afternoon"
 var season_id: String = "spring"
+var auto_season: bool = false
 var zen_slot: int = 0
 var zen_title: String = "桃源画卷"
 var tiles_placed_session: int = 0
 var last_wish_tile_count: int = 0
 var active_wish: Dictionary = {}
+var last_wish_notice: String = "" # One-shot toast signal for new/completed wish
+var season_rotated_flag: bool = false
 
 ## "q,r" -> {"q": int, "r": int, "id": String, "rot": int, "synergies": Array}
 var board: Dictionary = {}
@@ -25,7 +31,8 @@ var water_edges: Array = []
 var goal_progress: Array[Dictionary] = []
 var chapter_cleared: bool = false
 var elapsed_seconds: float = 0.0
-var undo_snapshot: Dictionary = {}
+var undo_stack: Array[Dictionary] = []
+var undo_snapshot: Dictionary = {} # Kept synchronized with stack top for HUD compatibility
 
 
 func start_chapter(p_chapter_id: String) -> void:
@@ -34,15 +41,19 @@ func start_chapter(p_chapter_id: String) -> void:
 	var ch := GameData.get_chapter(chapter_id)
 	mood_id = String(ch.get("default_mood", "afternoon"))
 	season_id = "spring"
+	auto_season = false
 	tiles_placed_session = 0
 	last_wish_tile_count = 0
 	active_wish.clear()
+	last_wish_notice = ""
+	season_rotated_flag = false
 	board.clear()
 	resources = {"grain": 4, "tea": 3, "bamboo": 3}
 	hand.clear()
 	unlocked_residents.clear()
 	chapter_cleared = false
 	elapsed_seconds = 0.0
+	undo_stack.clear()
 	undo_snapshot.clear()
 
 	for s in ch.get("seed_tiles", []):
@@ -60,22 +71,26 @@ func start_chapter(p_chapter_id: String) -> void:
 	recalculate(false)
 
 
-func start_zen(p_mood: String = "afternoon", p_season: String = "spring", p_slot: int = 0, p_title: String = "桃源画卷") -> void:
+func start_zen(p_mood: String = "afternoon", p_season: String = "spring", p_slot: int = 0, p_title: String = "桃源画卷", p_auto_season: bool = false) -> void:
 	mode = "zen"
 	chapter_id = ""
 	mood_id = p_mood
 	season_id = p_season
+	auto_season = p_auto_season
 	zen_slot = clampi(p_slot, 0, 2)
 	zen_title = p_title
 	tiles_placed_session = 0
 	last_wish_tile_count = 0
 	active_wish.clear()
+	last_wish_notice = ""
+	season_rotated_flag = false
 	board.clear()
 	resources = {"grain": 10, "tea": 10, "bamboo": 10}
 	hand.clear()
 	unlocked_residents.clear()
 	chapter_cleared = false
 	elapsed_seconds = 0.0
+	undo_stack.clear()
 	undo_snapshot.clear()
 
 	var seeds := [
@@ -123,7 +138,7 @@ func place_hand_tile(hand_idx: int, q: int, r: int, rot: int) -> Dictionary:
 	if not bool(preview["valid"]):
 		return {"ok": false}
 
-	undo_snapshot = to_dict(false)
+	_push_undo()
 
 	board[HexMath.key(q, r)] = {
 		"q": q,
@@ -137,6 +152,7 @@ func place_hand_tile(hand_idx: int, q: int, r: int, rot: int) -> Dictionary:
 
 	var gained := _grant_placement_yield(tid, preview)
 	tiles_placed_session += 1
+	_check_auto_season()
 	var unlocked_new := recalculate(true)
 	_update_wish_progress(true)
 	EventBus.tile_placed.emit(q, r, tid)
@@ -157,7 +173,7 @@ func craft_wonder(wonder_id: String, q: int, r: int, rot: int) -> Dictionary:
 	if not bool(preview["valid"]):
 		return {"ok": false, "reason": "invalid_slot"}
 
-	undo_snapshot = to_dict(false)
+	_push_undo()
 
 	var wdef := GameData.get_tile(wonder_id)
 	var cost: Dictionary = wdef.get("cost", {})
@@ -174,6 +190,7 @@ func craft_wonder(wonder_id: String, q: int, r: int, rot: int) -> Dictionary:
 
 	var gained := _grant_placement_yield(wonder_id, preview)
 	tiles_placed_session += 1
+	_check_auto_season()
 	var unlocked_new := recalculate(true)
 	_update_wish_progress(true)
 	EventBus.tile_placed.emit(q, r, wonder_id)
@@ -219,14 +236,35 @@ func cycle_hand_slot(hand_idx: int) -> bool:
 	return true
 
 
+func _push_undo() -> void:
+	var snap := to_dict(false)
+	undo_stack.append(snap)
+	while undo_stack.size() > MAX_UNDO_STEPS:
+		undo_stack.pop_front()
+	undo_snapshot = snap
+
+
 func undo_last_move() -> bool:
-	if undo_snapshot.is_empty():
-		return false
-	var snap := undo_snapshot.duplicate(true)
+	if undo_stack.is_empty():
+		if undo_snapshot.is_empty():
+			return false
+		undo_stack.append(undo_snapshot.duplicate(true))
+	var snap: Dictionary = undo_stack.pop_back()
+	var remaining := undo_stack.duplicate(true)
 	from_dict(snap)
-	undo_snapshot.clear()
+	undo_stack = remaining
+	undo_snapshot = undo_stack.back() if not undo_stack.is_empty() else {}
 	EventBus.village_updated.emit()
 	return true
+
+
+func _check_auto_season() -> void:
+	season_rotated_flag = false
+	if mode == "zen" and auto_season and tiles_placed_session > 0 and tiles_placed_session % AUTO_SEASON_INTERVAL == 0:
+		var ids := ["spring", "summer", "autumn", "winter"]
+		var cur_i := ids.find(season_id)
+		season_id = String(ids[(cur_i + 1) % ids.size()])
+		season_rotated_flag = true
 
 
 func produce_tick_yield() -> Dictionary:
@@ -280,26 +318,32 @@ func recalculate(notify: bool = true) -> Array[String]:
 
 func _update_wish_progress(allow_spawn: bool) -> void:
 	if not active_wish.is_empty():
+		var was_done := bool(active_wish.get("done", false))
 		active_wish = WishEngine.refresh_wish(active_wish, metrics)
+		if bool(active_wish.get("done", false)) and not was_done and not bool(active_wish.get("notified_done", false)):
+			active_wish["notified_done"] = true
+			last_wish_notice = "心愿达成！点击顶部「领礼!」拆开回信"
 		return
 	if not allow_spawn:
 		return
 	if mode == "zen" or chapter_cleared:
 		if tiles_placed_session - last_wish_tile_count >= WishEngine.WISH_INTERVAL:
-			active_wish = WishEngine.maybe_create_wish(metrics, unlocked_residents, tiles_placed_session)
+			active_wish = WishEngine.maybe_create_wish(metrics, unlocked_residents, tiles_placed_session, season_id)
 			last_wish_tile_count = tiles_placed_session
+			last_wish_notice = "收到新来信：%s" % String(active_wish.get("title", "山间来信"))
 
 
 func claim_active_wish() -> Dictionary:
 	if active_wish.is_empty() or not bool(active_wish.get("done", false)):
 		return {}
-	var reward: Dictionary = (active_wish.get("reward", {}) as Dictionary).duplicate(true)
+	var finished := active_wish.duplicate(true)
+	var reward: Dictionary = (finished.get("reward", {}) as Dictionary).duplicate(true)
 	for rk in reward.keys():
 		resources[rk] = mini(999, int(resources.get(rk, 0)) + int(reward[rk]))
 	active_wish.clear()
 	last_wish_tile_count = tiles_placed_session
 	EventBus.village_updated.emit()
-	return reward
+	return {"reward": reward, "wish": finished}
 
 
 func to_dict(include_undo: bool = true) -> Dictionary:
@@ -308,6 +352,7 @@ func to_dict(include_undo: bool = true) -> Dictionary:
 		"chapter_id": chapter_id,
 		"mood_id": mood_id,
 		"season_id": season_id,
+		"auto_season": auto_season,
 		"zen_slot": zen_slot,
 		"zen_title": zen_title,
 		"tiles_placed_session": tiles_placed_session,
@@ -320,7 +365,13 @@ func to_dict(include_undo: bool = true) -> Dictionary:
 		"chapter_cleared": chapter_cleared,
 		"elapsed_seconds": elapsed_seconds,
 	}
-	if include_undo and not undo_snapshot.is_empty():
+	if include_undo and not undo_stack.is_empty():
+		var arr: Array = []
+		for s in undo_stack:
+			arr.append(s.duplicate(true))
+		d["undo_stack"] = arr
+		d["undo_snapshot"] = undo_stack.back().duplicate(true)
+	elif include_undo and not undo_snapshot.is_empty():
 		d["undo_snapshot"] = undo_snapshot.duplicate(true)
 	return d
 
@@ -330,6 +381,7 @@ func from_dict(d: Dictionary) -> void:
 	chapter_id = String(d.get("chapter_id", "ch_01"))
 	mood_id = String(d.get("mood_id", "afternoon"))
 	season_id = String(d.get("season_id", "spring"))
+	auto_season = bool(d.get("auto_season", false))
 	zen_slot = clampi(int(d.get("zen_slot", 0)), 0, 2)
 	zen_title = String(d.get("zen_title", "桃源画卷"))
 	tiles_placed_session = int(d.get("tiles_placed_session", 0))
@@ -349,6 +401,14 @@ func from_dict(d: Dictionary) -> void:
 
 	chapter_cleared = bool(d.get("chapter_cleared", false))
 	elapsed_seconds = float(d.get("elapsed_seconds", 0.0))
-	undo_snapshot = (d.get("undo_snapshot", {}) as Dictionary).duplicate(true)
+
+	undo_stack.clear()
+	if d.has("undo_stack") and d["undo_stack"] is Array:
+		for item in (d["undo_stack"] as Array):
+			if item is Dictionary:
+				undo_stack.append((item as Dictionary).duplicate(true))
+	elif d.has("undo_snapshot") and d["undo_snapshot"] is Dictionary and not (d["undo_snapshot"] as Dictionary).is_empty():
+		undo_stack.append((d["undo_snapshot"] as Dictionary).duplicate(true))
+	undo_snapshot = undo_stack.back().duplicate(true) if not undo_stack.is_empty() else {}
 	recalculate(false)
 	_update_wish_progress(false)

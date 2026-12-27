@@ -264,6 +264,19 @@ func _on_slot_confirmed(q: int, r: int) -> void:
 	hud.hide_preview()
 	hud.notify_tutorial_placed()
 
+	if _state.season_rotated_flag:
+		_state.season_rotated_flag = false
+		var sname := String(GameData.get_season(_state.season_id).get("name", "春樱"))
+		EventBus.sfx_requested.emit("sfx_season_shift_chime", 0.02)
+		world.set_season_visual(_state.season_id)
+		world.apply_mood(_state.mood_id)
+		AudioManager.set_season_ambient(_state.season_id)
+		_on_mood_applied(_state.mood_id)
+		hud.show_toast("时节流转，已步入【%s】" % sname)
+	elif not _state.last_wish_notice.is_empty():
+		hud.show_toast(_state.last_wish_notice)
+		_state.last_wish_notice = ""
+
 	# Reset to hand mode smoothly after crafting a wonder
 	if _active_mode == "wonder":
 		_active_mode = "hand"
@@ -341,9 +354,11 @@ func _on_open_wish_letter() -> void:
 func _on_claim_wish() -> void:
 	if _state == null:
 		return
-	var reward := _state.claim_active_wish()
-	if not reward.is_empty():
-		SaveManager.record_wish_fulfilled()
+	var res := _state.claim_active_wish()
+	if not res.is_empty():
+		var reward: Dictionary = res.get("reward", {})
+		var finished: Dictionary = res.get("wish", {})
+		SaveManager.record_wish_fulfilled(finished)
 		SaveManager.save_session(_state)
 		hud.show_toast("收到回礼：%s" % WishEngine.format_reward_text(reward))
 		hud.refresh_all()

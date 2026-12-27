@@ -293,6 +293,39 @@ func _open_zen_slots_modal() -> void:
 		dl.add_theme_color_override("font_color", UiStyles.COL_TEXT_DIM)
 		cv.add_child(dl)
 
+		if exists:
+			var edit_h := HBoxContainer.new()
+			edit_h.add_theme_constant_override("separation", 6)
+			cv.add_child(edit_h)
+
+			var name_edit := LineEdit.new()
+			name_edit.name = "ZenNameEdit_%d" % idx
+			name_edit.text = String(info["title"])
+			name_edit.max_length = 14
+			name_edit.placeholder_text = "输入画卷名称..."
+			name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			edit_h.add_child(name_edit)
+
+			var save_name_btn := Button.new()
+			save_name_btn.text = "改名"
+			save_name_btn.custom_minimum_size = Vector2(68, 36)
+			UiStyles.style_button(save_name_btn, UiStyles.COL_GOLD, false, 36.0)
+			save_name_btn.add_theme_font_size_override("font_size", 13)
+			save_name_btn.pressed.connect(func():
+				if SaveManager.rename_zen_slot(idx, name_edit.text):
+					EventBus.sfx_requested.emit("sfx_ui_click", 0.0)
+					_open_zen_slots_modal()
+			)
+			edit_h.add_child(save_name_btn)
+
+			var auto_chk := CheckButton.new()
+			auto_chk.text = "每 12 块自动换季"
+			auto_chk.add_theme_font_size_override("font_size", 13)
+			auto_chk.add_theme_color_override("font_color", UiStyles.COL_TEXT)
+			auto_chk.button_pressed = bool(info.get("auto_season", false))
+			auto_chk.toggled.connect(func(on: bool): SaveManager.set_zen_auto_season(idx, on))
+			cv.add_child(auto_chk)
+
 		var bh := HBoxContainer.new()
 		bh.add_theme_constant_override("separation", 8)
 		cv.add_child(bh)

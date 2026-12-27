@@ -39,6 +39,7 @@ func _default_meta() -> Dictionary:
 		"total_tiles_placed": 0,
 		"best_zen_harmony": 0,
 		"wishes_fulfilled": 0,
+		"wish_history": [],
 		"tutorial_seen": false,
 		"settings": {
 			"bgm_volume": 0.65,
@@ -128,9 +129,42 @@ func record_chapter_complete(ch_id: String, postcard_id: String, state: VillageS
 	record_tile_placed(state)
 
 
-func record_wish_fulfilled() -> void:
+func record_wish_fulfilled(wish: Dictionary = {}) -> void:
 	meta_data["wishes_fulfilled"] = int(meta_data.get("wishes_fulfilled", 0)) + 1
+	if not wish.is_empty():
+		var hist: Array = meta_data.get("wish_history", [])
+		hist.push_front({
+			"id": String(wish.get("id", "")),
+			"resident_id": String(wish.get("resident_id", "")),
+			"title": String(wish.get("title", "山间来信")),
+			"body": String(wish.get("body", "")),
+			"season_id": String(wish.get("season_id", "spring")),
+		})
+		while hist.size() > 30:
+			hist.pop_back()
+		meta_data["wish_history"] = hist
 	save_meta()
+
+
+func rename_zen_slot(slot_idx: int, new_title: String) -> bool:
+	var st := load_session(true, slot_idx)
+	if st == null:
+		return false
+	var cleaned := new_title.strip_edges()
+	if cleaned.is_empty():
+		return false
+	st.zen_title = cleaned.substr(0, 14)
+	save_session(st)
+	return true
+
+
+func set_zen_auto_season(slot_idx: int, on: bool) -> bool:
+	var st := load_session(true, slot_idx)
+	if st == null:
+		return false
+	st.auto_season = on
+	save_session(st)
+	return true
 
 
 func save_session(state: VillageState) -> void:
@@ -174,6 +208,7 @@ func list_zen_slots() -> Array[Dictionary]:
 				"tiles": st.board.size(),
 				"harmony": st.harmony,
 				"season_id": st.season_id,
+				"auto_season": st.auto_season,
 			})
 	return out
 

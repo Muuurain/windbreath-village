@@ -260,7 +260,7 @@ func try_tap_resident(world_pos: Vector2) -> Dictionary:
 	var act: Dictionary = _actors[best_rid]
 	var holder: Node2D = act["node"]
 	var rdef := GameData.get_resident(best_rid)
-	var quote := String(rdef.get("quote", "「今天风真轻呀。」"))
+	var quote := pick_greeting_quote(rdef, _season_id, _is_night)
 	var gift_type := ""
 	var gift_amt := 0
 	if float(act.get("gift_cd", 0.0)) <= 0.0:
@@ -294,6 +294,7 @@ func try_tap_resident(world_pos: Vector2) -> Dictionary:
 		"text": "%s\n%s" % [String(rdef.get("name", "")).split(" · ")[-1], quote],
 		"life": BUBBLE_DURATION,
 		"max_life": BUBBLE_DURATION,
+		"has_heart": gift_amt > 0,
 	}
 	queue_redraw()
 	resident_interacted.emit(best_rid, Vector2(act["pos"]), gift_type, gift_amt, quote)
@@ -304,6 +305,23 @@ func try_tap_resident(world_pos: Vector2) -> Dictionary:
 		"gift_amt": gift_amt,
 		"world_pos": Vector2(act["pos"]),
 	}
+
+
+static func pick_greeting_quote(rdef: Dictionary, season_id: String, is_night: bool) -> String:
+	var pool: Array[String] = []
+	var base_q := String(rdef.get("quote", "「今天风真轻呀。」"))
+	if not base_q.is_empty():
+		pool.append(base_q)
+	var sq_map: Dictionary = rdef.get("season_quotes", {})
+	var sq := String(sq_map.get(season_id, ""))
+	if not sq.is_empty():
+		# Prioritize seasonal line so switching seasons feels immediately alive
+		return sq if (is_night == false) else String(rdef.get("night_quote", sq))
+	if is_night:
+		var nq := String(rdef.get("night_quote", ""))
+		if not nq.is_empty():
+			return nq
+	return pool[0] if not pool.is_empty() else "「今天风真轻呀。」"
 
 
 func get_actor_positions() -> Dictionary:
@@ -424,3 +442,10 @@ func _draw() -> void:
 					var ly := rect.position.y + 21.0 + float(li) * 20.0
 					var lcol := Color(0.18, 0.34, 0.24, alpha) if li == 0 else Color(0.24, 0.20, 0.16, alpha)
 					draw_string(font, Vector2(rect.position.x + 8.0, ly), lines[li], HORIZONTAL_ALIGNMENT_CENTER, max_w - 16.0, 13 if li > 0 else 14, lcol)
+				if bool(_bubble_data.get("has_heart", false)):
+					var rise := (BUBBLE_DURATION - float(_bubble_data["life"])) * 10.0
+					var hc := Vector2(rect.end.x - 14.0, rect.position.y - 6.0 - minf(rise, 18.0))
+					var hcol := Color(0.92, 0.44, 0.42, alpha)
+					draw_circle(hc + Vector2(-4, 0), 4.2, hcol)
+					draw_circle(hc + Vector2(4, 0), 4.2, hcol)
+					draw_colored_polygon(PackedVector2Array([hc + Vector2(-8, 1), hc + Vector2(8, 1), hc + Vector2(0, 10)]), hcol)

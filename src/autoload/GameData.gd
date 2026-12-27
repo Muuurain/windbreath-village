@@ -341,6 +341,13 @@ func _build_residents() -> void:
 			"unlock_desc": "任意农田与村居通过石路相连",
 			"home_types": ["tile_wheat", "tile_road_cottage", "wonder_watermill"],
 			"quote": "「今天风顺，刚割下的麦子带着太阳味。」",
+			"season_quotes": {
+				"spring": "「春雨润土，今年麦苗蹿得可精神啦！」",
+				"summer": "「蝉声一响，挑完这担麦子就去树荫歇凉。」",
+				"autumn": "「果林桃柿都熟透了，金晃晃一片真喜人！」",
+				"winter": "「雪停了把石板路扫干净，方便大伙儿散步。」",
+			},
+			"night_quote": "「灯笼亮起来的时候，挑着背篓也不觉得累。」",
 		},
 		{
 			"id": "res_villager_tea",
@@ -350,6 +357,13 @@ func _build_residents() -> void:
 			"unlock_desc": "拥有至少 2 块茶园或建造 1 座灯笼茶寮",
 			"home_types": ["tile_tea", "wonder_teahouse", "tile_road_cottage"],
 			"quote": "「路走累了就进亭子歇歇，茶刚温好。」",
+			"season_quotes": {
+				"spring": "「嫩芽头采，这壶明前茶最清香啦。」",
+				"summer": "「暑气重，尝尝冰凉荷叶清茶解解乏。」",
+				"autumn": "「拾了两片红枫夹进书里，配一盏乌龙刚刚好。」",
+				"winter": "「天冷啦，双手捧着热姜茶暖暖心窝吧。」",
+			},
+			"night_quote": "「萤火绕着茶寮飞，夜里煮茶最宁静。」",
 		},
 		{
 			"id": "res_cat_orange",
@@ -359,6 +373,13 @@ func _build_residents() -> void:
 			"unlock_desc": "达成至少 2 处「宜居风景宅」邻接",
 			"home_types": ["tile_road_cottage", "tile_blossom", "wonder_bridge"],
 			"quote": "「呼噜……屋顶的瓦片晒得刚刚好。」",
+			"season_quotes": {
+				"spring": "「喵……樱花瓣落鼻子上了，好痒。」",
+				"summer": "「找块青石凉阴趴着，谁也别叫醒我。」",
+				"autumn": "「追了一下午飘落的枫叶，好困呀。」",
+				"winter": "「温泉边暖烘烘的，最适合团成毛球啦。」",
+			},
+			"night_quote": "「咕噜咕噜……萤火虫像会飞的小鱼干。」",
 		},
 		{
 			"id": "res_egret",
@@ -366,8 +387,15 @@ func _build_residents() -> void:
 			"sprite": "res://assets/art/characters/char_egret.png",
 			"role": "沿相连清溪巡游并守护农田灌溉",
 			"unlock_desc": "拥有 3 格以上相连水系，或建造碧波荷塘/木桥",
-			"home_types": ["tile_pond", "tile_brook_straight", "tile_brook_curve", "wonder_bridge"],
+			"home_types": ["tile_pond", "tile_lotus_stream", "tile_brook_straight", "tile_brook_curve", "wonder_bridge"],
 			"quote": "「水清草暖，溪里的倒影能照见一整朵云。」",
+			"season_quotes": {
+				"spring": "「春水初生，顺着曲溪一路滑翔真轻快。」",
+				"summer": "「荷花开了，停在莲叶旁听水声最惬意。」",
+				"autumn": "「清风干爽，远山的轮廓倒映在溪面上了。」",
+				"winter": "「浅泉不结冰，雾气蒙蒙像云间仙境。」",
+			},
+			"night_quote": "「月影碎在水波里，连夜晚都很温柔。」",
 		},
 		{
 			"id": "res_traveler",
@@ -375,8 +403,15 @@ func _build_residents() -> void:
 			"sprite": "res://assets/art/characters/char_traveler.png",
 			"role": "漫步风铃花塔与村落长路",
 			"unlock_desc": "总地块数达到 12 块且拥有灯笼木桥或风铃花塔",
-			"home_types": ["wonder_windchime", "wonder_bridge", "tile_road_cross"],
+			"home_types": ["wonder_windchime", "wonder_bridge", "wonder_pavilion", "tile_road_cross"],
 			"quote": "「走过十座山头，还是这里的风铃声最让人安心。」",
+			"season_quotes": {
+				"spring": "「一路踩着落英走来，这座小村像绘本一样。」",
+				"summer": "「望月凉亭里吹过穿堂风，都不想赶路啦。」",
+				"autumn": "「枫叶落满木桥，正是画明信片的好时节。」",
+				"winter": "「披紧红氅踏雪而来，远远就能看见纸灯笼。」",
+			},
+			"night_quote": "「满天星光配风铃，今晚就在凉亭歇脚吧。」",
 		},
 		{
 			"id": "res_snowfox",
@@ -386,6 +421,13 @@ func _build_residents() -> void:
 			"unlock_desc": "建造「云泉温泉亭」且村落和煦度达 90+",
 			"home_types": ["wonder_hotspring", "tile_bamboo", "wonder_windchime"],
 			"quote": "「泉水暖烘烘的，冬天也不必躲回洞里啦。」",
+			"season_quotes": {
+				"spring": "「春风软绵绵的，尾巴上的绒毛都蓬松啦。」",
+				"summer": "「傍晚泉水雾气轻轻散开，竹林里凉丝丝。」",
+				"autumn": "「山坡果林飘来甜香味，偷偷嗅一口。」",
+				"winter": "「下雪啦！看我在雪地里踩出一串小梅花！」",
+			},
+			"night_quote": "「灯笼光映着热气，晚上泡汤最舒服噜。」",
 		},
 	]
 

@@ -89,6 +89,22 @@ func _test_catalog_and_assets() -> void:
 		_assert(AudioManager.resolve_sfx_path(String(sfx_k)) == expected_p, "AudioManager maps %s to delivered TTA file" % sfx_k)
 		_assert(load(expected_p) != null, "Delivered TTA SFX loads: %s" % sfx_k)
 
+	# Negative assertions: confirm all 11 legacy synthesized audio files were removed in v2.1.0
+	for leg_p in [
+		"res://assets/audio/bgm/bgm_pastoral_loop.ogg",
+		"res://assets/audio/sfx/sfx_ui_click.ogg",
+		"res://assets/audio/sfx/sfx_tile_select.ogg",
+		"res://assets/audio/sfx/sfx_tile_rotate.ogg",
+		"res://assets/audio/sfx/sfx_tile_place.ogg",
+		"res://assets/audio/sfx/sfx_edge_match.ogg",
+		"res://assets/audio/sfx/sfx_synergy_chime.ogg",
+		"res://assets/audio/sfx/sfx_resource_pop.ogg",
+		"res://assets/audio/sfx/sfx_resident_join.ogg",
+		"res://assets/audio/sfx/sfx_craft_wonder.ogg",
+		"res://assets/audio/sfx/sfx_chapter_clear.ogg",
+	]:
+		_assert(not ResourceLoader.exists(leg_p), "Legacy synth audio removed: %s" % leg_p)
+
 
 func _test_hex_math_and_rotation() -> void:
 	for i in range(6):
@@ -237,6 +253,45 @@ func _test_chapter_completion_and_persistence() -> void:
 	_assert(bool(wish_st.active_wish.get("done", false)), "WishEngine marks wish done when target delta met")
 	var rw := wish_st.claim_active_wish()
 	_assert(not rw.is_empty() and wish_st.active_wish.is_empty(), "Claiming wish grants reward and clears active slot")
+
+	# Verify 3-step undo stack cleanly reverts multiple placements
+	var u_st := VillageState.new()
+	u_st.start_zen("afternoon", "spring", 0, "撤回测试", true)
+	var u0 := u_st.board.size()
+	u_st.hand[0] = "tile_meadow"
+	u_st.place_hand_tile(0, 1, 0, 0)
+	u_st.hand[0] = "tile_meadow"
+	u_st.place_hand_tile(0, 2, 0, 0)
+	u_st.hand[0] = "tile_meadow"
+	u_st.place_hand_tile(0, 3, 0, 0)
+	_assert(u_st.board.size() == u0 + 3 and u_st.undo_stack.size() == 3, "3 placements fill 3-step undo stack")
+	_assert(u_st.undo_last_move() and u_st.board.size() == u0 + 2, "Undo step 1 reverts cleanly")
+	_assert(u_st.undo_last_move() and u_st.board.size() == u0 + 1, "Undo step 2 reverts cleanly")
+	_assert(u_st.undo_last_move() and u_st.board.size() == u0, "Undo step 3 reverts back to initial board")
+
+	# Verify auto-season rotates after AUTO_SEASON_INTERVAL placements
+	u_st.tiles_placed_session = VillageState.AUTO_SEASON_INTERVAL
+	u_st._check_auto_season()
+	_assert(u_st.season_rotated_flag and u_st.season_id == "summer", "Auto-season rotates spring -> summer at interval")
+
+	# Verify WishEngine v2 seasonal wish & SaveManager wish history + rename + auto_season persistence
+	var winter_wish := WishEngine.maybe_create_wish(wish_st.metrics, wish_st.unlocked_residents, 5, "winter")
+	_assert(bool(winter_wish.get("is_seasonal", false)) and String(winter_wish.get("season_id", "")) == "winter", "WishEngine generates winter seasonal wish")
+	var orig_meta := SaveManager.meta_data.duplicate(true)
+	SaveManager.record_wish_fulfilled(winter_wish)
+	_assert((SaveManager.meta_data.get("wish_history", []) as Array).size() >= 1, "SaveManager stores fulfilled wish in history")
+	SaveManager.meta_data = orig_meta
+	SaveManager.save_meta()
+
+	SaveManager.save_session(zen)
+	_assert(SaveManager.rename_zen_slot(1, "枫林小筑") and SaveManager.load_session(true, 1).zen_title == "枫林小筑", "Zen slot rename persists cleanly")
+	_assert(SaveManager.set_zen_auto_season(1, true) and SaveManager.load_session(true, 1).auto_season, "Zen slot auto_season persists cleanly")
+	SaveManager.clear_zen_save()
+
+	# Verify seasonal & night resident greeting quotes
+	var ahe := GameData.get_resident("res_villager_basket")
+	_assert(VillagerManager.pick_greeting_quote(ahe, "winter", false).contains("雪"), "Winter greeting quote selected for Farmer Ahe")
+	_assert(VillagerManager.pick_greeting_quote(ahe, "summer", true).contains("灯笼"), "Night greeting quote selected for Farmer Ahe")
 
 	var orig_tut := SaveManager.is_tutorial_seen()
 	SaveManager.set_tutorial_seen(false)

@@ -266,6 +266,18 @@ func _build_tab_synergies() -> void:
 		"wonder_windchime", 0, "tile_tea", 0, "周围 +3"
 	)
 
+	_add_synergy_pair_card(
+		"坡地果林 & 曲溪荷湾  (v2.0 新景观)",
+		"【山坡果林】兼产竹木与茶香，挨着民居同样算风景宅 +4；【曲溪荷湾】可蜿蜒连接水路、灌溉农田并直接吸引白鹭！",
+		"tile_orchard", 0, "tile_lotus_stream", 0, "景 + 泉"
+	)
+
+	_add_synergy_pair_card(
+		"望月凉亭 & 云泉温泉亭  (静谧高分)",
+		"【望月凉亭】既计为宜居风景宅又能美化相邻民居；【云泉温泉亭】邻接任意花海/竹林/荷塘/风铃塔额外享「温泉静谧 +6」并招来雪顶小狐！",
+		"wonder_pavilion", 0, "wonder_hotspring", 0, "静谧 +6"
+	)
+
 
 func _build_tab_wonders_residents() -> void:
 	_add_info_card(

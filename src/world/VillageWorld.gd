@@ -296,7 +296,13 @@ func _process(delta: float) -> void:
 		_overlay_layer.queue_redraw()
 	if _cam != null and _villagers != null:
 		var vp_size := get_viewport_rect().size / _cam.zoom
-		_villagers.set_view_rect(Rect2(_cam.get_screen_center_position() - vp_size * 0.5, vp_size))
+		var vrect := Rect2(_cam.get_screen_center_position() - vp_size * 0.5, vp_size)
+		_villagers.set_view_rect(vrect)
+		var cull_rect := vrect.grow(HexMath.HEX_RADIUS * 1.45)
+		for tk in _tile_nodes.keys():
+			var tn := _tile_nodes[tk] as HexTileNode
+			if tn != null:
+				tn.set_in_viewport(cull_rect.has_point(tn.position))
 	if visible and _state != null:
 		_state.elapsed_seconds += delta
 		_tick_timer += delta

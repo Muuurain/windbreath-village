@@ -704,7 +704,9 @@ func refresh_all() -> void:
 	_bamboo_lbl.text = str(int(_state.resources.get("bamboo", 0)))
 	_harmony_lbl.text = str(_state.harmony)
 	_resident_lbl.text = "居民 %d/6" % _state.unlocked_residents.size()
-	_undo_btn.disabled = _state.undo_snapshot.is_empty()
+	var undo_cnt := _state.undo_stack.size()
+	_undo_btn.disabled = (undo_cnt == 0 and _state.undo_snapshot.is_empty())
+	_undo_btn.text = ("撤回(%d)" % undo_cnt) if undo_cnt > 1 else "撤回"
 
 	_refresh_dock()
 

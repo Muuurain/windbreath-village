@@ -78,6 +78,17 @@ func _test_catalog_and_assets() -> void:
 	_assert(AudioManager._brook_player != null and AudioManager._brook_player.stream != null, "AudioManager loads active v02 brook stream")
 	_assert(AudioManager._rain_player != null and AudioManager._rain_player.stream != null, "AudioManager loads active v02 rain stream")
 
+	# Verify all 16 newly delivered TTA seasonal ambients & SFX load cleanly via mapped paths
+	for season_k in ["autumn", "winter"]:
+		var amb_p := String(AudioManager.SEASON_AMBIENT_MAP[season_k])
+		_assert(ResourceLoader.exists(amb_p), "Seasonal ambient exists (%s): %s" % [season_k, amb_p])
+		_assert(load(amb_p) != null, "Seasonal ambient loads (%s)" % season_k)
+	for sfx_k in AudioManager.SFX_ASSET_MAP.keys():
+		var expected_p := String(AudioManager.SFX_ASSET_MAP[sfx_k])
+		_assert(ResourceLoader.exists(expected_p), "Delivered TTA SFX exists: %s" % expected_p)
+		_assert(AudioManager.resolve_sfx_path(String(sfx_k)) == expected_p, "AudioManager maps %s to delivered TTA file" % sfx_k)
+		_assert(load(expected_p) != null, "Delivered TTA SFX loads: %s" % sfx_k)
+
 
 func _test_hex_math_and_rotation() -> void:
 	for i in range(6):

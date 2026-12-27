@@ -23,11 +23,27 @@ const SFX_ASSET_MAP := {
 	"sfx_season_shift_chime": "res://assets/audio/sfx/sfx_season_shift_chime_oneshot_main_v01.ogg",
 }
 
+const SFX_GAIN_SCALE := {
+	"sfx_ui_click": 0.78,
+	"sfx_tile_rotate": 1.15,
+	"sfx_edge_match": 0.56,
+	"sfx_resident_pet_warm": 0.50,
+	"sfx_craft_wonder": 0.85,
+	"sfx_camera_shutter_soft": 1.35,
+}
+
 const SEASON_AMBIENT_MAP := {
 	"spring": "res://assets/audio/bgm/amb_village_brook_wind_loop_v02.ogg",
 	"summer": "res://assets/audio/bgm/amb_village_brook_wind_loop_v02.ogg",
 	"autumn": "res://assets/audio/bgm/amb_village_autumn_leaves_loop_main_v01.ogg",
 	"winter": "res://assets/audio/bgm/amb_village_winter_snow_loop_main_v01.ogg",
+}
+
+const SEASON_AMBIENT_GAIN := {
+	"spring": 0.68,
+	"summer": 0.68,
+	"autumn": 0.68,
+	"winter": 0.72,
 }
 
 var _bgm_player: AudioStreamPlayer
@@ -36,6 +52,7 @@ var _rain_player: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_cursor: int = 0
 var _sfx_cache: Dictionary = {}
+var _current_season_id: String = "spring"
 var _current_season_amb_path: String = ""
 
 
@@ -122,18 +139,21 @@ func apply_volumes() -> void:
 	var amb_v := float(SaveManager.get_setting("amb_volume", 0.60))
 	var rain_on := bool(SaveManager.get_setting("rain_enabled", false))
 
-	# v02 ambients are already mastered ~11 dB below BGM (-29 LUFS vs -17.8 LUFS),
-	# so 0.68 / 0.62 multipliers preserve a warm ~10 dB background cushion under BGM.
+	# v02/v01 ambients are already mastered ~11-12 dB below BGM (-29..-30 LUFS vs -17.8 LUFS),
+	# so per-season multipliers preserve a warm ~10 dB background cushion under BGM.
+	var amb_gain := float(SEASON_AMBIENT_GAIN.get(_current_season_id, 0.68))
 	_bgm_player.volume_db = -80.0 if bgm_v <= 0.01 else linear_to_db(bgm_v * 0.55)
-	_brook_player.volume_db = -80.0 if amb_v <= 0.01 else linear_to_db(amb_v * 0.68)
+	_brook_player.volume_db = -80.0 if amb_v <= 0.01 else linear_to_db(amb_v * amb_gain)
 	_rain_player.volume_db = -80.0 if (not rain_on or amb_v <= 0.01) else linear_to_db(amb_v * 0.62)
 
 
 func set_season_ambient(season_id: String) -> void:
-	var desired := String(SEASON_AMBIENT_MAP.get(season_id, SEASON_AMBIENT_MAP["spring"]))
+	_current_season_id = season_id if SEASON_AMBIENT_MAP.has(season_id) else "spring"
+	var desired := String(SEASON_AMBIENT_MAP.get(_current_season_id, SEASON_AMBIENT_MAP["spring"]))
 	if not ResourceLoader.exists(desired):
 		desired = "res://assets/audio/bgm/amb_village_brook_wind_loop_v02.ogg"
 	if desired == _current_season_amb_path or _brook_player == null or not ResourceLoader.exists(desired):
+		apply_volumes()
 		return
 	var s := load(desired)
 	if s is AudioStreamOggVorbis:
@@ -169,6 +189,7 @@ func _on_sfx_requested(sfx_id: String, pitch_jitter: float) -> void:
 	var p := _sfx_pool[_sfx_cursor]
 	_sfx_cursor = (_sfx_cursor + 1) % _sfx_pool.size()
 	p.stream = stream
-	p.volume_db = linear_to_db(sfx_v * 0.72)
+	var gain_mul := float(SFX_GAIN_SCALE.get(sfx_id, 1.0))
+	p.volume_db = linear_to_db(sfx_v * 0.72 * gain_mul)
 	p.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0
 	p.play()

@@ -5,6 +5,16 @@ All notable changes to **Windbreath Village (风息村落物语)** will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-27
+
+### Added
+- **全量接入 16 个外部 Text-to-Audio 交付音频（零程序合成占位）**：
+  - 10 个核心交互音效升级为 `v02` 温润实录感版本（樱桃木点击、木棋拾起、竹片旋转、苔草落子、水滴对齐、玻璃风铃和鸣、露珠气泡、门铃木笛迎宾、大木榫 F6/9 落成、绘本通关长笛收束）；
+  - 4 个新增交互音效 `v01`（拇指琴轻互动、复古胶片快门留影、棉纸拆信、陶瓷风铃四季转场）；
+  - 2 条 60 秒真立体声四季自然环境底床 `v01`（秋枫干爽微风 `-29.3 LUFS`、冬雪静谧松风 `-30.3 LUFS`，零 50 Hz 梳状谐波）。
+- **独立质检与混音平衡校准 (`AudioManager.gd`)**：收录全部 16 份交付回执至 `docs/audio_prompts/receipts/`；新增 `SFX_GAIN_SCALE` 与 `SEASON_AMBIENT_GAIN` 精细平衡 `edge_match`、`resident_pet_warm`、`craft_wonder`、`camera_shutter_soft` 与 `tile_rotate` 相对响度与单声道外放余量。
+- **回归测试覆盖**：`TestSuite.gd` 新增全部 16 条交付音轨的存在性、映射优先级与加载断言。
+
 ## [2.0.0] - 2026-12-27
 
 ### Added
